@@ -31,6 +31,8 @@ Never write this app at zero or erase the chip. Keep the bootloader, partition t
 
 ## Start dictating
 
+This firmware advertises over Bluetooth as `soundcore Work`. The Mac audio input is named `AI Passport Mic`. Let the client discover the device automatically and wait for its ready status. macOS can show a Bluetooth connection before service discovery finishes.
+
 1. Quit competing clients, launch AI Passport Mic and approve the bundled driver installation. This needs administrator access and briefly restarts Mac audio. Allow Bluetooth and wait until the device is ready.
 2. Choose **AI Passport Mic** in the target software. Use microphone-only mode for audio without a shortcut.
 3. For Doubao, set the client button to single-tap fn and allow Accessibility. In macOS Keyboard settings set the Globe action to Do Nothing.

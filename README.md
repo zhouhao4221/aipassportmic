@@ -37,6 +37,8 @@ python3 -m esptool --chip esp32c3 --port PORT verify_flash 0x10000 AI-Passport-M
 
 ### 2. 连接 Mac
 
+本仓库固件的蓝牙广播名是 `soundcore Work`，Mac 上的虚拟麦克风名是 `AI Passport Mic`。请让客户端自动发现设备。判断连接是否成功，以客户端显示「就绪」为准，系统蓝牙页面显示「已连接」时，客户端可能还在发现服务。
+
 1. 退出其他正在连接设备的客户端。打开 AI Passport Mic，按提示安装内置虚拟麦克风驱动。需要管理员授权，音频服务会短暂重启。
 2. 允许蓝牙访问，等菜单栏显示设备就绪。在目标软件中选择输入设备 **AI Passport Mic**。无需单独安装 BlackHole。
 3. 只想传声音时，将「按钮绑定」设为「仅麦克风」。需要用 OK 键触发豆包时，按下表配置。
