@@ -42,6 +42,16 @@ This firmware advertises over Bluetooth as `soundcore Work`. The Mac audio input
 3. For Doubao, set the client button to single-tap fn and allow Accessibility. In macOS Keyboard settings set the Globe action to Do Nothing.
 4. In Doubao, set hold to left Option, toggle to fn and the microphone to AI Passport Mic. Test OK twice in a blank document. See the [setup and troubleshooting guide](docs/firmwares/ai-passport-mic/README.md).
 
+## Battery and standby changes on main
+
+These changes are not included in v1.2.3. Get both artifacts from the [same workflow run](https://github.com/zhouhao4221/aipassportmic/actions/runs/50749414634).
+
+- The device cross-checks consecutive charge and voltage readings after startup and wake. Invalid or contradictory samples show as unavailable. The Mac shows the reported integer percentage without a simulated charging case or recorder runtime estimate. Low-charge protection is separate.
+- After 15 idle seconds the device requests permission to skip up to four idle events while keeping a 15 ms interval. It requests zero peripheral latency as capture starts. The host may decline these requests. Actual savings require measurements on battery power.
+- Unplug USB and press ▲ or ▼ to check charge and voltage on the status screen. The USB icon indicates a host connection. Existing sleep timers remain unchanged.
+
+In one screen-off standby test, the Mac wrote the first frame to the virtual microphone 154 ms after receiving the start event and received 129 frames in 2.6 seconds. Bluetooth returned to standby settings after capture stopped. This timing excludes button event delivery and speech recognition.
+
 ## v1.2.3 reconnect changes and device tests
 
 Earlier tests showed a roughly three-second delay during both handshake and first-frame delivery, even at a 15 ms connection interval.
