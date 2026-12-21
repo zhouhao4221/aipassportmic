@@ -249,13 +249,12 @@ static void test_wifi_endpoint_and_creds(void)
 
 static void test_battery_bucket(void)
 {
-    // 客户端显示:(bucket + 1) * 10%
-    assert(sc_battery_bucket(100) == 9);
-    assert(sc_battery_bucket(95) == 9);
-    assert(sc_battery_bucket(50) == 4);
-    assert(sc_battery_bucket(14) == 0);
-    assert(sc_battery_bucket(0) == 0);
-    assert(sc_battery_bucket(-1) == 9);
+    for (int soc = 0; soc <= 100; soc++) {
+        assert(sc_battery_value(soc) == (soc < 10 ? 0 : soc));
+        assert(sc_battery_detail(soc) == (0x80 | soc));
+    }
+    assert(sc_battery_value(-1) == 0xff);
+    assert(sc_battery_detail(-1) == 0xfe);
 }
 
 int main(void)

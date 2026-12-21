@@ -1,5 +1,6 @@
 // tests/test_mic_policy.c —— 亮屏 / 息屏 / 深睡策略的 host 测试。
 #include "mic_policy.h"
+#include "mic_battery.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -126,6 +127,21 @@ int main(void)
     test_screen();
     test_sleep();
     test_battery();
+    mic_battery_t gauge = {0};
+    mic_battery_sample(&gauge, 0, 5055, 500);
+    assert(gauge.displayed == -1 && gauge.protection == -1);
+    mic_battery_sample(&gauge, 99, 4174, 1000);
+    assert(gauge.displayed == -1);
+    mic_battery_sample(&gauge, 100, 4227, 1500);
+    assert(gauge.displayed == 100);
+    mic_battery_sample(&gauge, 0, 4100, 6000);
+    assert(gauge.displayed == -1 && gauge.protection == 0);
+    mic_battery_sample(&gauge, -1, -1, 6500);
+    assert(gauge.displayed == -1);
+    mic_battery_sample(&gauge, 2, 3250, 700);
+    assert(gauge.protection == 2);
+    mic_battery_sample(&gauge, 1, 3220, 1200);
+    assert(gauge.displayed == 1 && gauge.protection == 1);
     puts("mic_policy tests: PASS");
     return 0;
 }

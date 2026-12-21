@@ -44,6 +44,7 @@ typedef struct {
     uint16_t conn_itvl_x125;    // 连接间隔(1.25 ms 单位)
     int8_t rssi;
     int battery_soc;            // -1 = 不可用
+    int battery_protection_soc;
     int battery_mv;             // -1 = 不可用
     uint8_t mac[6];
     char toast[48];             // 最近一条提示(空 = 无)

@@ -240,14 +240,17 @@ bool sc_parse_wifi_creds(const sc_cmd_t *cmd, sc_wifi_creds_t *out)
     return true;
 }
 
-uint8_t sc_battery_bucket(int soc)
+uint8_t sc_battery_value(int soc)
 {
-    if (soc < 0) return 9;
-    if (soc > 100) soc = 100;
-    int bucket = (soc + 5) / 10 - 1;
-    if (bucket < 0) bucket = 0;
-    if (bucket > 9) bucket = 9;
-    return (uint8_t)bucket;
+    if (soc < 0 || soc > 100) return 0xff;
+    return soc < 10 ? 0 : (uint8_t)soc;
+}
+
+// The Passport has no charging case. Carry exact SOC here for the new client.
+// Older clients ignore this out-of-range case value and use the recorder byte.
+uint8_t sc_battery_detail(int soc)
+{
+    return soc < 0 || soc > 100 ? 0xfe : (uint8_t)(0x80 | soc);
 }
 
 static int hex_val(char c)

@@ -53,6 +53,7 @@ static uint8_t s_mac[6];
 static bool s_mac_valid;
 static volatile bool s_adv_slow;
 static volatile uint16_t s_conn_itvl;
+static volatile uint16_t s_conn_latency;
 
 static int gap_event(struct ble_gap_event *event, void *arg);
 
@@ -219,6 +220,7 @@ static int gap_event(struct ble_gap_event *event, void *arg)
             s_conn_itvl = 0;
             struct ble_gap_conn_desc d;
             if (ble_gap_conn_find(s_conn, &d) == 0) {
+                s_conn_latency = d.conn_latency;
                 s_conn_itvl = d.conn_itvl;
                 ESP_LOGI(TAG, "已连接 handle=%u 间隔=%u×1.25ms 延迟=%u 超时=%u×10ms", s_conn, d.conn_itvl,
                          d.conn_latency, d.supervision_timeout);
@@ -255,6 +257,7 @@ static int gap_event(struct ble_gap_event *event, void *arg)
     case BLE_GAP_EVENT_CONN_UPDATE: {
         struct ble_gap_conn_desc d;
         if (event->conn_update.conn_handle == s_conn && ble_gap_conn_find(s_conn, &d) == 0) {
+            s_conn_latency = d.conn_latency;
             s_conn_itvl = d.conn_itvl;
             ESP_LOGI(TAG, "连接参数 status=%d 间隔=%u×1.25ms 延迟=%u 超时=%u×10ms", event->conn_update.status,
                      d.conn_itvl, d.conn_latency, d.supervision_timeout);
@@ -393,13 +396,15 @@ void sc_ble_set_adv_state(const sc_ble_adv_state_t *adv)
     if (s_initialized && ble_gap_adv_active()) restart_adv();
 }
 
-void sc_ble_request_interval(void)
+uint16_t sc_ble_conn_latency(void) { return s_conn_itvl ? s_conn_latency : 0; }
+
+void sc_ble_request_interval(bool idle)
 {
     uint16_t c = s_conn;
     if (!s_initialized || c == BLE_HS_CONN_HANDLE_NONE) return;
     struct ble_gap_upd_params up = {
         .itvl_min = MIC_LINK_TARGET, .itvl_max = MIC_LINK_TARGET,
-        .latency = 0, .supervision_timeout = 400,
+        .latency = idle ? MIC_IDLE_LATENCY : 0, .supervision_timeout = 400,
     };
     int rc = ble_gap_update_params(c, &up);
     if (rc != 0 && rc != BLE_HS_EALREADY) ESP_LOGW(TAG, "请求连接参数失败: %d", rc);

@@ -260,7 +260,7 @@ static void power_task(void *arg)
             .recording = snap.state != MIC_STATE_OFF,
             .usb_powered = s_usb,
             .hold_awake = snap.bind_pending,
-            .battery_soc = snap.battery_soc,
+            .battery_soc = snap.battery_protection_soc,
         };
         mic_power_out_t out;
         mic_policy_eval(&set, &in, &out);

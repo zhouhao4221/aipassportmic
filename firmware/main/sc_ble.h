@@ -32,7 +32,8 @@ void sc_ble_set_adv_state(const sc_ble_adv_state_t *adv);
 void sc_ble_disconnect(void);
 
 // 异步请求 15 ms 间隔，最终参数由主机协商决定。
-void sc_ble_request_interval(void);
+void sc_ble_request_interval(bool idle);
+uint16_t sc_ble_conn_latency(void);
 // 当前协商到的连接间隔(单位 1.25 ms);未连接返回 0。
 uint16_t sc_ble_conn_interval(void);
 // 未连接时的广播间隔:false = 100~150 ms(快速被发现),true = 500~700 ms(省电)。

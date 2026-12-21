@@ -9,6 +9,7 @@
 #include "bsp_battery.h"
 #include "mic_store.h"
 #include "mic_link.h"
+#include "mic_battery.h"
 #include "sc_audio.h"
 #include "sc_ble.h"
 #include "sc_crypto.h"
@@ -83,9 +84,10 @@ static uint32_t s_rec_file;
 static bool s_connected;
 static bool s_subscribed;
 static mic_link_t s_link = MIC_LINK_OFF;
-static int s_battery_soc = -1;
+static mic_battery_t s_gauge = {.displayed = -1, .protection = -1};
 static int s_battery_mv = -1;
-static uint8_t s_battery_bucket = 0xFF;
+static int s_last_report = -2;
+static int64_t s_fast_until;
 static uint8_t s_mac[6];
 static char s_serial[17];
 static char s_toast[48];
@@ -221,8 +223,8 @@ static void send_record_status(void)
 static void build_devinfo(sc_devinfo_t *info)
 {
     memset(info, 0, sizeof(*info));
-    info->battery_bucket = sc_battery_bucket(s_battery_soc);
-    info->box_battery_bucket = info->battery_bucket;
+    info->battery_bucket = sc_battery_value(s_gauge.displayed);
+    info->box_battery_bucket = sc_battery_detail(s_gauge.displayed);
     strlcpy(info->firmware, MIC_FIRMWARE_VERSION, sizeof(info->firmware));
     strlcpy(info->box_firmware, MIC_FIRMWARE_VERSION, sizeof(info->box_firmware));
     strlcpy(info->wifi_firmware, MIC_FIRMWARE_VERSION, sizeof(info->wifi_firmware));
@@ -387,10 +389,19 @@ static void on_audio_frame(const uint8_t *frame, uint8_t len, void *ctx)
     if (s_xfer_busy && s_xfer_realtime) xTaskNotifyGive(s_xfer_task);
 }
 
+static void update_link(int64_t t, bool idle)
+{
+    if (s_connected && mic_link_request_due(&s_link_retry, t, sc_ble_conn_interval(),
+                                             sc_ble_conn_latency(), idle)) {
+        sc_ble_request_interval(idle);
+    }
+}
+
 static bool record_start(void)
 {
     if (s_rec_status == SC_REC_RECORDING) return true;
     mic_link_recording(&s_link_retry);
+    update_link(now_ms(), false);
     if (s_rec_status == SC_REC_STOPPED) {
         uint8_t key[32], nonce[16];
         sc_crypto_random(key, sizeof(key));
@@ -725,22 +736,24 @@ static void tick(void)
     static int64_t last_rssi;
     int64_t t = now_ms();
 
-    if (t - last_battery >= BATTERY_POLL_MS || last_battery == 0) {
+    int poll_ms = s_gauge.displayed < 0 && t < 30000 ? 500 : BATTERY_POLL_MS;
+    if (t - last_battery >= poll_ms || last_battery == 0) {
         last_battery = t;
         int soc = bsp_battery_soc();
         int mv = bsp_battery_mv();
-        uint8_t bucket = sc_battery_bucket(soc);
         lock();
-        s_battery_soc = soc;
+        mic_battery_sample(&s_gauge, soc, mv, t);
         s_battery_mv = mv;
+        int display = s_gauge.displayed;
         unlock();
-        if (bucket != s_battery_bucket) {
-            s_battery_bucket = bucket;
-            uint8_t p[2] = { bucket, bucket };
+        if (display != s_last_report) {
+            s_last_report = display;
+            ESP_LOGI(TAG, "battery raw=%d mv=%d display=%d", soc, mv, display);
+            uint8_t p[2] = { sc_battery_value(display), sc_battery_detail(display) };
             send_frame(1, SC_T_DEVICE, SC_ID_BATTERY, p, sizeof(p));
         }
     }
-    if (s_subscribed && t - last_rssi >= 2000) {
+    if (s_subscribed && t - last_rssi >= (s_link_retry.idle ? 15000 : 2000)) {
         last_rssi = t;
         int8_t r = sc_ble_rssi();
         lock();
@@ -780,7 +793,8 @@ static void tick(void)
     }
 
     if (s_connected) {
-        if (mic_link_request_due(&s_link_retry, t, sc_ble_conn_interval())) sc_ble_request_interval();
+        if (s_rec_status != SC_REC_STOPPED || s_xfer_busy) s_fast_until = t + MIC_IDLE_AFTER_MS;
+        update_link(t, t >= s_fast_until);
     } else {
         lock();
         int64_t since = s_link_change_ms > s_last_active_ms ? s_link_change_ms : s_last_active_ms;
@@ -830,6 +844,7 @@ static void handle_event(const ev_t *ev)
     case EV_BLE_CONNECT:
         sc_rx_init(&s_rx, true);
         s_link_retry = mic_link_connected(t);
+        s_fast_until = t + MIC_IDLE_AFTER_MS;
         lock();
         s_connected = true;
         s_link = MIC_LINK_CONNECTING;
@@ -859,7 +874,7 @@ static void handle_event(const ev_t *ev)
         unlock();
         if (s_subscribed) {
             toast("已连接");
-            s_battery_bucket = 0xFF;            // 重新推送一次电量
+            s_last_report = -2;            // 重新推送一次电量
         }
         break;
     case EV_KEY:
@@ -960,7 +975,8 @@ void mic_core_snapshot(mic_snapshot_t *out)
     const mic_file_t *live = mic_store_live(&s_store);
     out->live_seconds = live ? live->frames / MIC_FRAMES_PER_SEC : 0;
     out->total_live_s = s_total_live_s + out->live_seconds;
-    out->battery_soc = s_battery_soc;
+    out->battery_soc = s_gauge.displayed;
+    out->battery_protection_soc = s_gauge.protection;
     out->battery_mv = s_battery_mv;
     out->rssi = s_rssi;
     memcpy(out->mac, s_mac, 6);

@@ -107,7 +107,7 @@ size_t sc_frame_build(uint8_t *out, size_t cap, uint8_t status, uint8_t type, ui
 
 // ---- 载荷构造 ----
 typedef struct {
-    uint8_t battery_bucket;     // 0..9,显示为 (bucket+1)*10%
+    uint8_t battery_bucket;     // 0..9 legacy buckets, 10..100 percent, 0xff unknown
     bool charging;
     char firmware[6];           // 5 字节 ASCII,如 "01.00"
     char serial[17];            // 16 字节 ASCII(小写)
@@ -171,8 +171,9 @@ typedef struct {
 bool sc_parse_wifi_creds(const sc_cmd_t *cmd, sc_wifi_creds_t *out);
 
 // ---- 杂项 ----
-// SOC 百分比(-1 = 不可用)→ D3200 的 0..9 电量档。
-uint8_t sc_battery_bucket(int soc);
+// Passport recorder and case fields, shared by device info and notifications.
+uint8_t sc_battery_value(int soc);
+uint8_t sc_battery_detail(int soc);
 // 十六进制文本 → 字节;忽略非十六进制字符。返回字节数,奇数位或溢出返回 0。
 size_t sc_hex_decode(const char *text, size_t len, uint8_t *out, size_t cap);
 
