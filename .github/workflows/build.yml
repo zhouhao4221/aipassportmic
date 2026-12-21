@@ -1,0 +1,82 @@
+name: Build AI Passport Mic
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Compile and verify ESP32-C3 firmware
+        run: |
+          docker run --rm -v "$PWD:/project" -w /project/firmware \
+            espressif/idf:v5.5.3 bash -ec '
+              idf.py --version | grep -F "v5.5.3"
+              git config --global --add safe.directory /project
+              ./tools/validate.sh --firmware
+              set -- build/firmware/*
+              test "$#" -eq 1
+              python3 tools/archive_firmware.py verify "$1"
+              test "$(stat -c %s "$1/AI-Passport-Mic.bin")" -le 3145728
+              mkdir -p /project/dist/firmware
+              cp "$1/AI-Passport-Mic.bin" "$1/manifest.json" /project/dist/firmware/
+            '
+          sudo chown -R "$(id -u):$(id -g)" dist/firmware
+          cd dist/firmware
+          echo "$GITHUB_SHA" > COMMIT
+          sha256sum AI-Passport-Mic.bin manifest.json COMMIT > SHA256SUMS
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: firmware-esp32c3-${{ github.sha }}
+          path: dist/firmware/
+          if-no-files-found: error
+          retention-days: 30
+
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Test and package the Apple silicon app and HAL driver
+        env:
+          AIPM_SIGN_IDENTITY: '-'
+          AIPM_VERSION: 1.2.${{ github.run_number }}
+        run: |
+          test "$(uname -m)" = arm64
+          swift test
+          export AIPM_INSTALL_DIR="$RUNNER_TEMP/install"
+          ./scripts/build-app.sh
+          app="$AIPM_INSTALL_DIR/AI Passport Mic.app"
+          test -d "$app/Contents/Resources/AIPassportMicAudio.driver"
+          codesign --verify --deep --strict "$app"
+          mkdir -p dist/mac
+          ditto -c -k --keepParent "$app" dist/mac/AI-Passport-Mic.zip
+          git -C .build/blackhole-src archive --format=zip HEAD > dist/mac/BlackHole-source.zip
+          cp scripts/build-driver.sh LICENSE NOTICE dist/mac/
+          cd dist/mac
+          echo "$GITHUB_SHA" > COMMIT
+          shasum -a 256 *.zip build-driver.sh LICENSE NOTICE COMMIT > SHA256SUMS
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: macos-arm64-${{ github.sha }}
+          path: dist/mac/
+          if-no-files-found: error
+          retention-days: 30
