@@ -56,6 +56,7 @@ final class BeanController {
         }
     }
     private(set) var deviceName: String = "soundcore Work"
+    private(set) var isPassport = false
     private(set) var battery: Int? { didSet { onChange?() } }
     private(set) var isCharging: Bool = false { didSet { onChange?() } }
     private(set) var caseBattery: Int? { didSet { onChange?() } }
@@ -75,7 +76,7 @@ final class BeanController {
 
     /// 按官方单次连续录音约 8 小时续航估算剩余可用时长
     var estimatedRemainingHours: Double? {
-        guard let bat = battery else { return nil }
+        guard !isPassport, let bat = battery else { return nil }
         return Double(bat) / 100.0 * 8.0
     }
 
@@ -429,7 +430,7 @@ final class BeanController {
             Log.write("设备信息：firmware=\(info.firmware) battery=\(info.micBattery.map(String.init) ?? "?")% case=\(info.caseBattery.map(String.init) ?? "?")% recording=\(info.recording.map(String.init) ?? "?")")
         }
 
-        s.observeEvents { [weak self, weak s] event in
+        s.observeEvents(passport: info?.isPassport == true) { [weak self, weak s] event in
             Task { @MainActor in
                 guard let self, let s, self.session === s else { return }
                 self.handleDeviceEvent(event)
@@ -475,9 +476,10 @@ final class BeanController {
     }
 
     private func applyDeviceInfo(_ info: DeviceInfo) {
-        if let b = info.micBattery { battery = b }
+        isPassport = info.isPassport
+        if isPassport || info.micBattery != nil { battery = info.micBattery }
         isCharging = info.micCharging
-        if let cb = info.caseBattery { caseBattery = cb }
+        if isPassport || info.caseBattery != nil { caseBattery = info.caseBattery }
         caseCharging = info.caseCharging
         freeKB = info.freeKB
         totalKB = info.totalKB
@@ -527,7 +529,7 @@ final class BeanController {
     private func handleDeviceEvent(_ event: DeviceEvent) {
         switch event {
         case let .battery(rec, box):
-            if let rec { battery = rec }
+            if isPassport || rec != nil { battery = rec }
             if let box { caseBattery = box }
         case let .charging(rec, box):
             isCharging = rec

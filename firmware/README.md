@@ -37,6 +37,12 @@ the screen follows.
 
 While the screen is off or dimmed, ▲/▼ only wake it.
 
+## Battery and BLE standby
+
+The firmware checks two consecutive charge readings against cell voltage. Missing, unstable or contradictory samples show as `--`. The USB icon indicates a host connection. Check charge and voltage on the status screen after unplugging. Low-charge protection runs separately from the display filter.
+
+After 15 seconds of inactivity the device requests a 15 ms interval with peripheral latency 4, allowing it to skip up to four idle events. Starting capture immediately requests zero latency. The host can reject either request. Saved sleep timers remain unchanged. Measure screen-off current, wake-up charge and first-frame delay separately.
+
 ## Screens
 
 The UI is dark and shows one thing per page. Every page has Bluetooth status at the top left
@@ -111,7 +117,7 @@ idf.py build
 idf.py -p PORT app-flash
 ```
 
-Follow the [Doubao guide](../docs/firmwares/ai-passport-mic/README.md) to test both start and stop. Shorter idle intervals may increase standby current.
+Follow the [Doubao guide](../docs/firmwares/ai-passport-mic/README.md) to test both start and stop. Battery life still requires measurement.
 
 ## Verification status
 

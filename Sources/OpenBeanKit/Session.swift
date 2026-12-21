@@ -400,7 +400,7 @@ public enum DeviceEvent: Sendable {
 
 extension DeviceEvent {
     /// 把设备主动发来的帧翻译成事件；不认识的返回 nil
-    public init?(packet p: Packet) {
+    public init?(packet p: Packet, passport: Bool = false) {
         let b = Array(p.payload)
         switch (p.type, p.id) {
         case (0x1A, 0x06) where b.count >= 4:
@@ -413,7 +413,8 @@ extension DeviceEvent {
         case (0x01, 0x04) where b.count >= 2:
             self = .charging(recorder: b[0] == 1, chargingCase: b[1] == 1)
         case (0x01, 0x03) where b.count >= 2:
-            self = .battery(recorder: DeviceInfo.battery(b[0]), chargingCase: DeviceInfo.battery(b[1]))
+            let (recorder, box) = DeviceInfo.batteryPair(b[0], b[1], passport: passport)
+            self = .battery(recorder: recorder, chargingCase: box)
         default:
             return nil
         }
@@ -441,8 +442,8 @@ public final class RealtimeStream: @unchecked Sendable {
 
 extension D3200Session {
     /// 订阅设备事件（回调在 BLE 队列上）
-    public func observeEvents(_ handler: @escaping (DeviceEvent) -> Void) {
-        link.sync { link.onEvent = { p in if let e = DeviceEvent(packet: p) { handler(e) } } }
+    public func observeEvents(passport: Bool = false, _ handler: @escaping (DeviceEvent) -> Void) {
+        link.sync { link.onEvent = { p in if let e = DeviceEvent(packet: p, passport: passport) { handler(e) } } }
     }
 
     public func startRecording() async throws {

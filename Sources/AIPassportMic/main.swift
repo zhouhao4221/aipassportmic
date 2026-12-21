@@ -112,6 +112,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let batEntry = NSMenuItem(title: parts.joined(separator: " · "), action: nil, keyEquivalent: "")
             batEntry.isEnabled = false
             menu.addItem(batEntry)
+        } else if controller.connectionState == .ready && controller.isPassport {
+            let pending = NSMenuItem(title: "电量暂不可用", action: nil, keyEquivalent: "")
+            pending.isEnabled = false
+            menu.addItem(pending)
         }
 
         if let authLine = controller.authStatusSummary, controller.connectionState == .ready {

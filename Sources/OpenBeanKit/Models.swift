@@ -22,6 +22,21 @@ public struct DeviceInfo: CustomStringConvertible {
         return raw <= 100 ? Int(raw) : nil
     }
 
+    public var isPassport: Bool { serial.hasPrefix("apd3") }
+
+    // The Passport uses the otherwise unused case field for exact SOC.
+    // Real D3200 recorders and older firmware retain their original buckets.
+    static func batteryPair(_ rec: UInt8, _ box: UInt8, passport: Bool) -> (Int?, Int?) {
+        guard passport else { return (battery(rec), battery(box)) }
+        if box == 0xfe { return (nil, nil) }
+        if (0x80...0xe4).contains(box) {
+            let soc = box & 0x7f
+            guard rec == (soc < 10 ? 0 : soc) else { return (nil, nil) }
+            return (Int(soc), nil)
+        }
+        return (battery(rec), nil)
+    }
+
     /// 从整帧解析，字段从第 9 字节开始。
     public init?(frame raw: [UInt8]) {
         guard raw.count >= 20 else { return nil }
@@ -33,7 +48,8 @@ public struct DeviceInfo: CustomStringConvertible {
             String(decoding: b.prefix { $0 != 0 }, as: UTF8.self).trimmingCharacters(in: .whitespaces)
         }
         _ = u8() // connectStatus
-        micBattery = u8().flatMap(Self.battery)
+        let recorder = u8()
+        micBattery = recorder.flatMap(Self.battery)
         micCharging = u8() == 1
         firmware = ascii(take(5))
         serial = ascii(take(16)).lowercased()
@@ -42,7 +58,9 @@ public struct DeviceInfo: CustomStringConvertible {
         freeKB = readU32(raw, o); o += 4
         caseCharging = u8() == 1
         caseFirmware = ascii(take(5))
-        caseBattery = u8().flatMap(Self.battery)
+        if let recorder, let box = u8() {
+            (micBattery, caseBattery) = Self.batteryPair(recorder, box, passport: isPassport)
+        }
         let mac = take(6)
         if mac.count == 6, Set(mac).count > 1 { caseMac = mac.map { String(format: "%02X", $0) }.joined(separator: ":") }
         guard o + 6 <= end else { return }
