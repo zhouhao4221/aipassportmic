@@ -8,6 +8,8 @@ The AI Passport firmware, device integration and bundled virtual microphone driv
 
 ## Get a build
 
+> **Device test (`f3b319b`)** On one AI Passport, the first recording after reconnection showed an audio backlog. The Mac waited about three seconds from the start event to the first audio frame and received a delayed stop notification. In a later test at a 15 ms connection interval, the first frame arrived in 75 ms, all 166 captured frames reached the Mac and Doubao stopped listening. These times exclude transcription. Reliability after reconnecting still needs testing.
+
 Sign in to GitHub, open a successful [Actions run](https://github.com/zhouhao4221/aipassportmic/actions/workflows/build.yml) and download both archives under **Artifacts**. They are named after the source commit. Extract each one and run `shasum -a 256 -c SHA256SUMS` in its directory.
 
 | Artifact | Contents |
