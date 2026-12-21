@@ -179,7 +179,15 @@ final class BeanController {
         audio.stop()
     }
 
+    private func closeInterruptedDictation() {
+        guard dictationShortcut != .none else { return }
+        let pending = dictationShortcut
+        dictationShortcut = .none
+        hotkey.trigger(pending)
+    }
+
     func reconnectNow() {
+        closeInterruptedDictation()
         Log.write("用户触发手动重连")
         stopWatchdog()
         batteryPollTask?.cancel()
@@ -322,11 +330,12 @@ final class BeanController {
         guard connectTask == nil else { return }
         connectTask = Task { [weak self] in
             guard let self else { return }
+            var readiness = LinkReadiness()
             var backoff: UInt64 = 2
             while !Task.isCancelled {
                 do {
                     try await self.link.waitPoweredOn()
-                    try await self.connectOnce()
+                    try await self.connectOnce(readiness: &readiness)
                     backoff = 2
                     return
                 } catch {
@@ -339,7 +348,7 @@ final class BeanController {
         }
     }
 
-    private func connectOnce() async throws {
+    private func connectOnce(readiness: inout LinkReadiness) async throws {
         connectionState = .searching
 
         var target: CBPeripheral?
@@ -392,7 +401,10 @@ final class BeanController {
 
         let s = D3200Session(link: link)
         Log.write("开始 ECDH 握手…")
+        let started = ProcessInfo.processInfo.systemUptime
         try await s.handshake()
+        let elapsed = ProcessInfo.processInfo.systemUptime - started
+        try Task.checkCancellation()
         Log.write("ECDH 握手成功")
         recordAuthStatus(from: s)
 
@@ -406,13 +418,22 @@ final class BeanController {
         }
 
         let info = try? await s.deviceInfo()
+        try Task.checkCancellation()
+        if let info, readiness.needsReconnect(firmware: info.firmware, recording: info.recording, elapsed: elapsed) {
+            Log.write(String(format: "首次响应过慢（%.0f ms），在开麦前重新建立蓝牙连接", elapsed * 1000))
+            link.dropConnection()
+            throw LinkError.timeout("蓝牙通知积压")
+        }
         if let info {
             applyDeviceInfo(info)
             Log.write("设备信息：firmware=\(info.firmware) battery=\(info.micBattery.map(String.init) ?? "?")% case=\(info.caseBattery.map(String.init) ?? "?")% recording=\(info.recording.map(String.init) ?? "?")")
         }
 
-        s.observeEvents { [weak self] event in
-            Task { @MainActor in self?.handleDeviceEvent(event) }
+        s.observeEvents { [weak self, weak s] event in
+            Task { @MainActor in
+                guard let self, let s, self.session === s else { return }
+                self.handleDeviceEvent(event)
+            }
         }
         // 记录所有非音频分片的设备主动帧，用于排查按键响应延迟与固件事件
         link.sync {
@@ -478,6 +499,7 @@ final class BeanController {
     }
 
     private func handleDisconnect() {
+        closeInterruptedDictation()
         Log.write("录音豆连接断开，2 秒后自动重连")
         stopWatchdog()
         batteryPollTask?.cancel()
@@ -799,6 +821,7 @@ final class BeanController {
         }
         let duration = sessionStartedAt.map { Date().timeIntervalSince($0) } ?? 0
         let provenNew = notifiedFileIds.contains(fileId)
+        if !triggeredByBeanButton { dictationShortcut = .none }
         streamPhase = .stopping
 
         Task { @MainActor [weak self] in
@@ -809,7 +832,7 @@ final class BeanController {
 
             // 如果是由录音豆物理按键停的，发一次快捷键通知 Chatterfly 结束识别
             if triggeredByBeanButton {
-                self.hotkey.trigger(self.dictationShortcut)
+                self.closeInterruptedDictation()
             } else {
                 // 如果是由键盘 fn 停的，发命令让录音豆暂停并收尾文件
                 _ = try? await s.pauseRecording()

@@ -46,6 +46,7 @@ public final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegat
     private var established = false
 
     private var poweredOn: CheckedContinuation<Void, Error>?
+    private var connectionAttempt: UInt64 = 0
     private var connecting: CheckedContinuation<Void, Error>?
     private var found: [UUID: Discovered] = [:]
     private var waiters: [(id: Int, match: (Packet) -> Bool, cont: CheckedContinuation<Packet, Error>)] = []
@@ -201,6 +202,8 @@ public final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegat
                 self.writeChar = nil
                 self.assembler = FrameAssembler()
                 p.delegate = self
+                self.connectionAttempt &+= 1
+                let attempt = self.connectionAttempt
                 self.connecting = c
                 #if os(iOS)
                 // 系统恢复时交还的、已经连着的设备：不用再连，直接重新发现服务、打开通知
@@ -219,7 +222,7 @@ public final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegat
                 }
                 guard let timeout else { return }
                 self.q.asyncAfter(deadline: .now() + timeout) {
-                    guard let c = self.connecting else { return }
+                    guard self.connectionAttempt == attempt, let c = self.connecting else { return }
                     self.connecting = nil
                     self.stopAssistScan()
                     self.central.cancelPeripheralConnection(p)
