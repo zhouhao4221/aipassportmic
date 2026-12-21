@@ -4,6 +4,10 @@
 
 [English](README.md)
 
+[豆包语音输入设置](docs/firmwares/ai-passport-mic/README.zh_CN.md) · [设备固件](firmware/README.zh_CN.md)
+
+本分支合并了 [BeanMic](https://github.com/forrestchang/beanmic) 和 [AI Passport Mic](https://github.com/lewangdev/aipassportmic)，加入待机后低延迟传输和漏收关麦通知时的处理。使用下方源码构建步骤获取这些改动。
+
 本仓库包含两部分：
 
 - **AI Passport Mic App**（仓库根目录）：macOS 菜单栏 App，通过蓝牙接收设备的实时音频，送进 App 自带的虚拟麦克风「AI Passport Mic」。
@@ -33,17 +37,6 @@ AI Passport Mic App 通过蓝牙 BLE 直接接管设备的实时加密音频流�
   - 支持菜单栏一键 **开机自动启动** 与远程开关收音。
 - **纯本地、无云端**：纯 Swift 实现，不经过任何云端服务器。
 
-## 下载安装（推荐）
-
-1. 到 [GitHub Releases](https://github.com/lewangdev/aipassportmic/releases) 下载最新的 `AI-Passport-Mic-<版本>-macOS.zip`，解压后把 `AI Passport Mic.app` 拖进「应用程序」文件夹。
-2. 这个 App 没有经过 Apple 公证，第一次打开会被系统拦截。任选一种方式放行：
-   - 打开 **系统设置 → 隐私与安全性**，在页面下方找到 AI Passport Mic 的提示，点「仍要打开」；或者
-   - 在终端执行：`xattr -dr com.apple.quarantine "/Applications/AI Passport Mic.app"`
-3. 打开 AI Passport Mic，然后按下面的「[使用步骤](#使用步骤)」操作。
-4. 用 AI Passport 的话，还要给设备刷固件，见「[AI Passport 固件](#ai-passport-固件)」。
-
-想自己从源码编译，看下面两节。
-
 ## 环境准备
 
 - macOS 14+（推荐 Apple Silicon）
@@ -53,7 +46,7 @@ AI Passport Mic App 通过蓝牙 BLE 直接接管设备的实时加密音频流�
 ## 编译与安装
 
 ```bash
-git clone https://github.com/lewangdev/aipassportmic.git
+git clone https://github.com/zhouhao4221/aipassportmic.git
 cd aipassportmic
 ./scripts/build-app.sh
 open "$HOME/Applications/AI Passport Mic.app"
@@ -95,18 +88,9 @@ sudo rm -rf /Library/Audio/Plug-Ins/HAL/AIPassportMicAudio.driver && sudo killal
 
 本仓库的 [`firmware/`](firmware/) 目录是 FoloToy AI Passport 的麦克风固件：它让 AI Passport 以录音豆（D3200）的身份广播，App 不需要为它做特殊适配。设备上有深色界面（麦克风 / 设备状态 / 省电设置三页），按 OK 开关麦，长时间不用会自动息屏和深睡，任意键唤醒。
 
-- **下载**：[GitHub Releases](https://github.com/lewangdev/aipassportmic/releases) 里的 `AI-Passport-Mic-firmware-<版本>.bin`。
-- **烧录**：这是完整的合并镜像，从地址 `0x0` 写入（会覆盖设备原有固件和设置）：
+- [构建和更新应用分区](firmware/README.zh_CN.md#烧录)。先确认原机布局兼容，保留原引导程序和 Recovery。
+- 麦克风在待机和录音时都请求 15 毫秒连接间隔。实测首帧和待机功耗的说明见[豆包教程](docs/firmwares/ai-passport-mic/README.zh_CN.md)。
 
-  ```bash
-  pip install esptool
-  python -m esptool --chip esp32c3 write_flash 0x0 AI-Passport-Mic-firmware-<版本>.bin
-  ```
-
-  也可以用浏览器打开 [ESP Web Flasher](https://espressif.github.io/esptool-js/)，把同一个文件写到 `0x0`。
-- **从源码构建**：`cd firmware && ./tools/validate.sh`（需要 ESP-IDF 5.5.3），产物是 `firmware/build/AI-Passport-Mic-full.bin`。
-- **按键、界面、续航设置**：见 [firmware/README.zh_CN.md](firmware/README.zh_CN.md)。
-- **配合上游 BeanMic 使用**：固件对 Mac 端来说就是一颗录音豆，而本 App 的蓝牙协议代码与上游 [BeanMic](https://github.com/forrestchang/beanmic) 完全相同，所以用上游 BeanMic 也应该能直接连接。区别是上游需要另外安装 BlackHole（`brew install blackhole-2ch && sudo killall coreaudiod`），输入法里选 `BlackHole 2ch`。推荐用本仓库的 App，不用另装驱动。两个 App 不要同时运行，否则会抢同一台设备。
 - **音质**：AI Passport 推送的是 16 kHz 宽带语音（Opus SILK），足够语音输入使用，但比录音豆的全频带窄；用哪个客户端都一样。
 
 ## 需要绑定密钥认证的固件（如飞书版 `05.00`）

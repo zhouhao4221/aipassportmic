@@ -5,7 +5,7 @@
 # AI Passport Mic 固件
 
 本固件把 FoloToy AI Passport 变成 Mac 的**无线麦克风**。Mac 端用
-[AI Passport Mic App](https://github.com/lewangdev/aipassportmic):它通过 BLE 接收实时 Opus 音频,
+[AI Passport Mic App](https://github.com/zhouhao4221/aipassportmic):它通过 BLE 接收实时 Opus 音频,
 解码后送进 App 自带的虚拟麦克风 `AI Passport Mic`,任何语音输入法或会议软件选
 `AI Passport Mic` 就能收音,MacBook 合盖也能用。不需要另外安装 BlackHole。
 
@@ -52,8 +52,8 @@ AI Passport 以 D3200 的身份广播,沿用同样的 BLE 协议和加密,所以
 | 状态 | 做了什么 |
 | --- | --- |
 | 亮屏 | 有操作或状态变化后亮屏(默认 15 秒),再暗屏 10 秒 |
-| 息屏待机 | 关背光;面板进入 Sleep In;暂停 LVGL;按键从 5 ms 轮询改成 100 ms 巡检;不收音时没有 PM 锁,CPU 动态降频并自动浅睡眠;BLE 打开 modem sleep,空闲时请求 90–120 ms 连接间隔,断开 60 秒后广播间隔放宽到 500–700 ms |
-| 收音 | 只在收音时打开 ES8311 和 Opus 编码,并锁定最高 CPU 频率;连接间隔请求 15–30 ms;音频只在 RAM 里保留最近几秒,不写闪存 |
+| 息屏待机 | 关背光;面板进入 Sleep In;暂停 LVGL;按键从 5 ms 轮询改成 100 ms 巡检;不收音时没有 PM 锁,CPU 动态降频并自动浅睡眠;BLE 打开 modem sleep,空闲时请求 15 ms 连接间隔,断开 60 秒后广播间隔放宽到 500–700 ms |
+| 收音 | 只在收音时打开 ES8311 和 Opus 编码,并锁定最高 CPU 频率;连接间隔请求 15 ms;音频只在 RAM 里保留最近几秒,不写闪存 |
 | 深睡 | 未连接 5 分钟,或已连接但 30 分钟没有收音和操作(可设置 15/30/60 分钟或从不),或电量 ≤2% 时进入 deep sleep;按任意键唤醒(唤醒那一下不会开麦) |
 
 不会自动深睡的情况:正在收音、等待配对确认、接在电脑 USB 上(由 USB 供电,串口可用)。
@@ -89,41 +89,17 @@ App 自动重连(它的重试间隔最长 15 秒)。
 
 ## 烧录
 
-到 [GitHub Releases](https://github.com/lewangdev/aipassportmic/releases) 下载
-`AI-Passport-Mic-firmware-<版本>.bin`。这是完整的合并镜像,**从 `0x0` 写入**,会覆盖设备上原有的
-固件和设置。用 USB 数据线把 AI Passport 接到电脑,然后:
+仅适用于已有原厂引导程序、上键恢复入口和兼容分区表的 8 MB ESP32-C3。先确认 factory 位于 `0x10000`、容量为 3 MiB，且 cardid 和 Recovery 分别位于 `0x356000` 和 `0x700000`。布局不符或无法确认时请停止。这里只更新应用，不会为裸板安装恢复功能。
+
+在本目录启用 ESP-IDF 5.5.3 环境后，执行以下命令。将 PORT 替换为实际串口。使用 `app-flash` 保留原引导程序、分区表、NVS 和恢复分区。不要整片擦除或写入合并镜像。
 
 ```bash
-pip install esptool
-python -m esptool --chip esp32c3 write_flash 0x0 AI-Passport-Mic-firmware-<版本>.bin
+idf.py build
+idf.py -p PORT app-flash
 ```
 
-多台串口设备时用 `-p <端口>` 指定(macOS 上一般是 `/dev/cu.usbmodem*`)。不想装命令行工具,也可以
-用浏览器打开 [ESP Web Flasher](https://espressif.github.io/esptool-js/),连接设备后把同一个文件
-写到地址 `0x0`。
-
-## 从源码构建
-
-固件源码在本仓库的 `firmware/` 目录,需要 ESP-IDF 5.5.3:
-
-```bash
-cd firmware
-. ~/esp/esp-idf-v5.5.3/export.sh
-./tools/validate.sh            # 静态检查 + host 测试 + 固件构建 + 合并镜像校验
-```
-
-合并镜像位于 `firmware/build/AI-Passport-Mic-full.bin`,同样从 `0x0` 烧录。
+连接后按[豆包设置教程](../docs/firmwares/ai-passport-mic/README.zh_CN.md)验证开关麦。待机连接间隔缩短后可能更耗电。
 
 ## 验证情况
 
-- Host 测试:`mic_store`、`mic_policy`、BSP 按键慢速巡检、`sc_proto`、`sc_ring`;
-  `tests/test_sc_client_compat.py` 在安装了 Python `cryptography` 的环境里把设备端加密与
-  客户端逻辑互相校验。
-- 固件可构建,合并镜像通过 `tools/verify_firmware.py`。
-- 真机已验证:烧录与启动正常(屏幕、电量计、ES8311、Opus 编码器、BLE 均初始化成功);
-  App 能扫描、连接并完成 ECDH 加密握手,读到固件版本与电量。
-- **尚未在真机验证**:App 实际收音与音质、按键/屏幕交互、息屏与浅睡眠下 BLE 连接的
-  稳定性、各状态实测电流、深睡唤醒与重连时间。
-
-请仅在自己拥有的硬件上、出于互通目的使用。soundcore 与 Anker 是其各自所有者的商标;
-本项目与它们无关。
+运行 `./tools/validate.sh --static` 检查源码和主机测试，运行 `./tools/validate.sh --firmware` 验证构建。此前的真机测试使用调整过连接参数的发布版应用镜像，合并后的源码需要单独验证。请仅在自己的设备上用于互通。本项目与 soundcore 或 Anker 无隶属关系。

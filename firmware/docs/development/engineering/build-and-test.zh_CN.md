@@ -12,11 +12,7 @@
 > 原固件。这不代表用户数据会被保留：如果需要保留已有设置或记录，应事先
 > 导出或另行保存。详见[烧录与已存数据](firmware-layout.zh_CN.md#烧录与已存数据)。
 
-> 固件编译优先运行 `./tools/validate.sh --firmware`。空白设备初始化或有意完整
-> 刷新时，把验证通过的 `build/AI-Passport-Mic-full.bin` 从 `0x0` 写入；
-> 合并镜像可能重置 NVS，需要保留已有 NVS 状态时使用分段 `idf.py flash`。
-> `idf.py build` 和
-> `idf.py flash` 只作为增量开发命令，不作为默认交付方式。
+> 请使用 `./tools/validate.sh --firmware` 验证构建。更新已有设备时按[固件说明](../../../README.zh_CN.md#烧录)仅写入应用，不覆盖出厂引导程序和分区表。
 
 ```bash
 source <ESP-IDF-v5.5.3-路径>/export.sh
@@ -24,7 +20,7 @@ idf.py --version             # 必须输出 ESP-IDF v5.5.3
 ./tools/validate.sh --firmware # 优先：编译并验证 0x0 合并固件
 idf.py set-target esp32c3     # 配置目标芯片（fresh checkout 后/换 target 后运行）
 idf.py build                  # 可选：增量 app 编译
-idf.py flash monitor          # 可选：增量 app 烧录
+idf.py app-flash monitor          # 可选：增量 app 烧录
 idf.py fullclean              # 只清空过期生成状态（勿用于清理用户源码改动）
 ```
 

@@ -4,22 +4,15 @@
 
 # Firmware Layout
 
-This repository is a minimal base for user-defined firmware targeting an
-ESP32-C3 with 8 MB Flash. Its default does not reserve product-specific
-identity, OTA, or unused data partitions.
-
-## Default layout
-
-The default partition table contains exactly:
+AI Passport has 8 MB of flash. Update only the factory application.
 
 | Partition | Type/subtype | Offset | Size | Purpose |
 | --- | --- | ---: | ---: | --- |
 | `nvs` | data/NVS | `0x9000` | `0x6000` | ESP-IDF and application key-value storage |
 | `phy_init` | data/PHY | `0xF000` | `0x1000` | PHY initialization data |
-| `factory` | app/factory | `0x10000` | `0x7F0000` | The single application image; all remaining Flash |
-
-The default has no OTA slots. This is a starting point, not a restriction on
-user firmware.
+| `factory` | app/factory | `0x10000` | `0x300000` | Microphone firmware |
+| `cardid` | data/NVS | `0x356000` | `0x4000` | Preserve device identity |
+| `recovery` | app/0x20 | `0x700000` | `0x100000` | Preserve recovery firmware |
 
 ## Custom layouts
 
@@ -69,12 +62,4 @@ records, or files must be kept, export or otherwise save them before flashing
 using a method supported by that application. Not requiring an original-firmware
 backup does not guarantee data preservation or authorize a full-chip erase.
 
-The verified merged image is written from `0x0`. Because the merged file pads
-the gaps between images, flashing it can reset the NVS and PHY data regions.
-Use the merged image for blank-device provisioning or an intentional complete
-refresh. During normal development, use segmented `idf.py flash` when existing
-NVS state should be preserved; this also requires a compatible partition layout
-and flash targets that do not overwrite those data regions. `idf.py erase-flash`
-erases all user data. Do not add it as a routine prerequisite: use it only when
-a complete erase is explicitly intended and any data that must be kept has
-been saved.
+Use merged images for build verification only. Update with `idf.py app-flash` to preserve the original bootloader, partition table, NVS, identity and recovery firmware.

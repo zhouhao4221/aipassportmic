@@ -5,7 +5,7 @@
 # AI Passport Mic Firmware
 
 This firmware turns a FoloToy AI Passport into a **wireless microphone for a Mac**. On the
-Mac, the [AI Passport Mic app](https://github.com/lewangdev/aipassportmic) receives live Opus
+Mac, the [AI Passport Mic app](https://github.com/zhouhao4221/aipassportmic) receives live Opus
 audio over BLE, decodes it, and feeds its built-in virtual microphone, `AI Passport Mic`. Any dictation
 tool or meeting app that selects `AI Passport Mic` can then use it, even with the MacBook lid
 closed. No separate BlackHole install is needed.
@@ -59,8 +59,8 @@ Other pages return to the mic page after 20 s without input.
 | State | Behaviour |
 | --- | --- |
 | Screen on | On for 15 s (default) after input or a state change, then dimmed for 10 s |
-| Screen off | Backlight off; panel Sleep In; LVGL paused; keys polled every 100 ms instead of 5 ms; with the mic closed no PM lock is held, so the CPU scales down and light-sleeps automatically; BLE modem sleep, 90–120 ms connection interval requested when idle, advertising slowed to 500–700 ms after 60 s disconnected |
-| Mic live | ES8311 and the Opus encoder run only now, with the CPU locked to maximum frequency; 15–30 ms connection interval requested; audio stays in a few seconds of RAM and is never written to flash |
+| Screen off | Backlight off; panel Sleep In; LVGL paused; keys polled every 100 ms instead of 5 ms; with the mic closed no PM lock is held, so the CPU scales down and light-sleeps automatically; BLE modem sleep, 15 ms connection interval requested when idle, advertising slowed to 500–700 ms after 60 s disconnected |
+| Mic live | ES8311 and the Opus encoder run only now, with the CPU locked to maximum frequency; 15 ms connection interval requested; audio stays in a few seconds of RAM and is never written to flash |
 | Deep sleep | After 5 min disconnected, 30 min connected but idle (15/30/60 min or never), or at ≤2 % battery; any key wakes it, and that key press does not open the mic |
 
 It never deep-sleeps while the mic is live, while a pairing confirmation is pending, or while
@@ -102,44 +102,17 @@ most 15 s).
 
 ## Flashing
 
-Download `AI-Passport-Mic-firmware-<version>.bin` from
-[GitHub Releases](https://github.com/lewangdev/aipassportmic/releases). It is a complete merged
-image: **write it at `0x0`**. This replaces the firmware and settings already on the device.
-Connect AI Passport with a USB data cable, then run:
+For an 8 MB ESP32-C3 with the original bootloader, Up-key recovery entry and a compatible partition table, verify the 3 MiB factory slot at `0x10000`, cardid at `0x356000` and Recovery at `0x700000`. Stop if the layout differs or is unknown. This application update cannot provision recovery on a blank board.
+
+Activate ESP-IDF 5.5.3 in this directory and replace PORT with the verified port. Use app-flash to preserve the bootloader, partition table, NVS and recovery partition. Avoid full erase and merged-image flashing.
 
 ```bash
-pip install esptool
-python -m esptool --chip esp32c3 write_flash 0x0 AI-Passport-Mic-firmware-<version>.bin
+idf.py build
+idf.py -p PORT app-flash
 ```
 
-With several serial devices attached, add `-p <port>` (usually `/dev/cu.usbmodem*` on macOS).
-Without a command-line tool, open [ESP Web Flasher](https://espressif.github.io/esptool-js/) in
-a browser, connect the device, and write the same file at address `0x0`.
-
-## Building from source
-
-The firmware source lives in this repository's `firmware/` directory and needs ESP-IDF 5.5.3:
-
-```bash
-cd firmware
-. ~/esp/esp-idf-v5.5.3/export.sh
-./tools/validate.sh            # static checks, host tests, firmware build, merged-image check
-```
-
-The merged image is `firmware/build/AI-Passport-Mic-full.bin`; flash it at `0x0` as well.
+Follow the [Doubao guide](../docs/firmwares/ai-passport-mic/README.md) to test both start and stop. Shorter idle intervals may increase standby current.
 
 ## Verification status
 
-- Host tests: `mic_store`, `mic_policy`, BSP slow key polling, `sc_proto`, `sc_ring`.
-  `tests/test_sc_client_compat.py` cross-checks device crypto against the client logic when
-  Python `cryptography` is installed.
-- The firmware builds and the merged image passes `tools/verify_firmware.py`.
-- Verified on hardware: flashing and boot (display, fuel gauge, ES8311, Opus encoder and BLE
-  all initialize); the app scans, connects, completes the ECDH handshake, and reads the
-  firmware version and battery level.
-- **Not yet verified on hardware**: audio capture through the Mac app and audio quality, key and screen
-  behaviour, BLE stability with the screen off and light sleep enabled, measured current per
-  state, deep-sleep wake and reconnect time.
-
-Use only with hardware you own, for interoperability. soundcore and Anker are trademarks of
-their respective owners; this project is not affiliated with them.
+Use `./tools/validate.sh --static` for source checks and host tests and `./tools/validate.sh --firmware` for build validation. Earlier hardware tests used a release app image with modified connection parameters. Retest a fresh build separately. Use only on hardware you own for interoperability. This project is independent of soundcore and Anker.

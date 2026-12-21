@@ -54,13 +54,12 @@ static volatile bool s_adv_slow;
 static volatile uint16_t s_conn_itvl;
 static volatile sc_ble_link_mode_t s_link_mode = SC_BLE_LINK_FAST;
 
-// 连接参数(单位 1.25 ms / 10 ms)。数值同时满足 Apple 的外设参数建议:
-// 间隔为 15 ms 的倍数、max >= min + 15 ms、超时 2~6 s。
+// Keep both microphone link states at 15 ms so the first audio frames do not queue after idle.
 static const struct ble_gap_upd_params LINK_FAST = {
-    .itvl_min = 12, .itvl_max = 24, .latency = 0, .supervision_timeout = 400,
+    .itvl_min = 12, .itvl_max = 12, .latency = 0, .supervision_timeout = 400,
 };
 static const struct ble_gap_upd_params LINK_IDLE = {
-    .itvl_min = 72, .itvl_max = 96, .latency = 0, .supervision_timeout = 400,
+    .itvl_min = 12, .itvl_max = 12, .latency = 0, .supervision_timeout = 400,
 };
 
 static int gap_event(struct ble_gap_event *event, void *arg);

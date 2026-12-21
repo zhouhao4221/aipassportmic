@@ -4,6 +4,10 @@
 
 [中文说明](README.zh-CN.md)
 
+[Doubao IME setup](docs/firmwares/ai-passport-mic/README.md) · [Device firmware](firmware/README.md)
+
+This fork combines [BeanMic](https://github.com/forrestchang/beanmic) and [AI Passport Mic](https://github.com/lewangdev/aipassportmic). It requests a shorter BLE interval after idle and handles missed stop notifications. Build from source below to get these changes.
+
 This repository has two parts:
 
 - **AI Passport Mic app** (repository root): a macOS menu bar app that receives live audio from the device over Bluetooth and feeds it into the app's built-in virtual microphone, "AI Passport Mic".
@@ -33,17 +37,6 @@ The AI Passport Mic app bridges the device's encrypted BLE live audio stream int
   - Native **Launch at Login** support.
 - **No cloud**: Pure Swift using Apple frameworks (`CoreBluetooth`, `CryptoKit`, `AudioToolbox`, `AVFoundation`, `CoreAudio`).
 
-## Download & Install (recommended)
-
-1. Download the latest `AI-Passport-Mic-<version>-macOS.zip` from [GitHub Releases](https://github.com/lewangdev/aipassportmic/releases), unzip it, and drag `AI Passport Mic.app` into your Applications folder.
-2. The app is not notarized by Apple, so macOS blocks the first launch. Allow it in either way:
-   - Open **System Settings → Privacy & Security**, find the AI Passport Mic notice near the bottom, and click **Open Anyway**; or
-   - Run in Terminal: `xattr -dr com.apple.quarantine "/Applications/AI Passport Mic.app"`
-3. Open AI Passport Mic and follow [Setup](#setup) below.
-4. For AI Passport, also flash the device firmware; see [AI Passport Firmware](#ai-passport-firmware).
-
-To build from source instead, see the next two sections.
-
 ## Prerequisites
 
 - macOS 14+ (Apple Silicon recommended)
@@ -53,7 +46,7 @@ To build from source instead, see the next two sections.
 ## Build & Install
 
 ```bash
-git clone https://github.com/lewangdev/aipassportmic.git
+git clone https://github.com/zhouhao4221/aipassportmic.git
 cd aipassportmic
 ./scripts/build-app.sh
 open "$HOME/Applications/AI Passport Mic.app"
@@ -95,18 +88,9 @@ sudo rm -rf /Library/Audio/Plug-Ins/HAL/AIPassportMicAudio.driver && sudo killal
 
 The [`firmware/`](firmware/) directory contains the microphone firmware for FoloToy AI Passport. It makes AI Passport advertise as a soundcore Work (D3200) recorder, so the app needs no device-specific changes. The device has a dark on-screen UI (mic, device status, and power-settings pages); press OK to open or close the mic. After a period of inactivity it turns the screen off and then deep-sleeps; any key wakes it.
 
-- **Download**: `AI-Passport-Mic-firmware-<version>.bin` from [GitHub Releases](https://github.com/lewangdev/aipassportmic/releases).
-- **Flash**: it is a complete merged image; write it at address `0x0` (this replaces the firmware and settings on the device):
+- [Build and update the application partition](firmware/README.md#flashing). Check the installed layout first and preserve the original bootloader and Recovery.
+- Both idle and active states request a 15 ms connection interval. See [test notes](docs/firmwares/ai-passport-mic/README.md) for timing and standby power considerations.
 
-  ```bash
-  pip install esptool
-  python -m esptool --chip esp32c3 write_flash 0x0 AI-Passport-Mic-firmware-<version>.bin
-  ```
-
-  You can also open [ESP Web Flasher](https://espressif.github.io/esptool-js/) in a browser and write the same file at `0x0`.
-- **Build from source**: `cd firmware && ./tools/validate.sh` (needs ESP-IDF 5.5.3); the output is `firmware/build/AI-Passport-Mic-full.bin`.
-- **Keys, screens, and battery settings**: see [firmware/README.md](firmware/README.md).
-- **Using it with upstream BeanMic**: to the Mac, the firmware looks like a recorder, and this app's Bluetooth protocol code is identical to upstream [BeanMic](https://github.com/forrestchang/beanmic), so upstream BeanMic should connect to it as well. The difference is that upstream needs BlackHole installed separately (`brew install blackhole-2ch && sudo killall coreaudiod`), and you select `BlackHole 2ch` as the input. This repository's app is recommended because it needs no separate driver. Don't run both apps at once, or they will compete for the same device.
 - **Audio quality**: AI Passport streams 16 kHz wideband speech (Opus SILK) — plenty for dictation, but narrower than the recorder's full-band audio, whichever client you use.
 
 ## Firmware Requiring Binding-Key Auth (e.g. Feishu Edition `05.00`)

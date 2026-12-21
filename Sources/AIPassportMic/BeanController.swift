@@ -1,3 +1,4 @@
+// Modified for AI Passport Mic: reconcile delayed and missing stop notifications.
 // SPDX-License-Identifier: Apache-2.0
 
 import AVFoundation
@@ -48,7 +49,12 @@ final class BeanController {
     }
 
     private(set) var connectionState: ConnectionState = .idle { didSet { onChange?() } }
-    private(set) var streamPhase: StreamPhase = .idle { didSet { onChange?() } }
+    private(set) var streamPhase: StreamPhase = .idle {
+        didSet {
+            if streamPhase == .idle { dictationShortcut = .none }
+            onChange?()
+        }
+    }
     private(set) var deviceName: String = "soundcore Work"
     private(set) var battery: Int? { didSet { onChange?() } }
     private(set) var isCharging: Bool = false { didSet { onChange?() } }
@@ -102,6 +108,8 @@ final class BeanController {
     private var session: D3200Session?
     private let audio = AudioBridge(targetName: "BlackHole 2ch")
     private let hotkey = HotkeyManager()
+    // Menu-only starts and automatic reattachment must not open dictation on stop.
+    private var dictationShortcut: ShortcutMode = .none
     private var stream: RealtimeStream?
     private var connectTask: Task<Void, Never>?
 
@@ -178,6 +186,7 @@ final class BeanController {
         batteryPollTask = nil
         stream?.stop()
         stream = nil
+        sessionStartedAt = nil
         streamPhase = .idle
         streamStalled = false
         streamRefusedCode = nil
@@ -408,7 +417,17 @@ final class BeanController {
         // 记录所有非音频分片的设备主动帧，用于排查按键响应延迟与固件事件
         link.sync {
             let prev = link.onEvent
-            link.onEvent = { pkt in
+            link.onEvent = { [weak self, weak s] pkt in
+                if let id = StreamEnd.fileID(type: pkt.type, id: pkt.id, success: pkt.isSuccess, payload: pkt.payload) {
+                    Task { @MainActor [weak self, weak s] in
+                        // Give the ordinary stop notification priority, regardless of arrival order.
+                        try? await Task.sleep(nanoseconds: 150_000_000)
+                        guard let self, let s, self.session === s, case let .streaming(current, byKeyboard) = self.streamPhase,
+                              current == id else { return }
+                        Log.write("收到匹配的音频结束包，补发停止事件 fileId=\(id)")
+                        self.finishSession(fileId: id, triggeredByBeanButton: true, startedByKeyboard: byKeyboard)
+                    }
+                }
                 if !(Rx.isTransport(pkt) && (pkt.id == Rx.fileSlice || pkt.id == Rx.fileSliceMark)) {
                     Log.write(String(format: "BLE RX frame %02X/%02X st=%02X len=%d", pkt.type, pkt.id, pkt.status, pkt.payload.count))
                 }
@@ -465,6 +484,7 @@ final class BeanController {
         batteryPollTask = nil
         stream?.stop()
         stream = nil
+        sessionStartedAt = nil
         streamPhase = .idle
         streamStalled = false
         streamRefusedCode = nil
@@ -497,7 +517,10 @@ final class BeanController {
             case .idle:
                 // 用户直接按了录音豆上的物理按键：开实时流 + 触发 Mac 快捷键（fn）
                 openLiveAudio(fileId: fileId, byKeyboard: false)
-                hotkey.trigger(shortcutMode)
+                if case .streaming = streamPhase, HotkeyManager.isAccessibilityTrusted {
+                    dictationShortcut = shortcutMode
+                    hotkey.trigger(dictationShortcut)
+                }
             case .startingByKeyboard:
                 // 键盘 fn 主动拉起的录音：只开实时流，不再发合成 fn
                 openLiveAudio(fileId: fileId, byKeyboard: true)
@@ -526,6 +549,7 @@ final class BeanController {
         switch streamPhase {
         case .idle:
             Log.write("检测到实体键盘 fn 单击 → 拉起录音豆实时收音")
+            dictationShortcut = .fn
             streamPhase = .startingByKeyboard
             sessionStartedAt = Date()
             notifiedFileIds = []
@@ -742,26 +766,24 @@ final class BeanController {
 
         // 探活：查询设备真实状态
         if let info = try? await s.deviceInfo() {
+            guard !Task.isCancelled, session === s, case let .streaming(active, _) = streamPhase, active == fileId else { return }
             battery = info.micBattery
             if info.recording == true {
                 // 设备仍在录音，只是停止推流或自动切了新文件：立刻重新发 1A/07 拉流
                 let newest = (try? await s.listFiles().first?.id) ?? fileId
+                guard !Task.isCancelled, session === s, streamPhase == .streaming(fileId: fileId, byKeyboard: byKeyboard) else { return }
                 Log.write("看门狗：设备仍在录音（fileId=\(newest)），重新拉起实时音频流…")
                 stream?.stop()
                 stream = nil
                 openLiveAudio(fileId: newest, byKeyboard: byKeyboard)
                 return
-            } else {
-                // 设备已经停止录音（例如自动关机、放回充电盒或漏收了 18/82）
-                Log.write("看门狗：设备已停止录音（charging=\(info.micCharging)），同步状态为空闲")
-                stream?.stop()
-                stream = nil
-                stopWatchdog()
-                streamPhase = .idle
-                return
+            } else if StreamEnd.shouldFinish(active: active, ended: fileId, recording: info.recording) {
+                Log.write("看门狗确认设备停止，补发停止事件")
+                finishSession(fileId: fileId, triggeredByBeanButton: true, startedByKeyboard: byKeyboard)
             }
+            return
         }
-
+        guard !Task.isCancelled, session === s, case let .streaming(active, _) = streamPhase, active == fileId else { return }
         // deviceInfo 超时/报错：BLE 连接已假死，强制重连并自动续接
         Log.write("看门狗：设备探活无响应，蓝牙连接已假死，强制重连…")
         reconnectNow()
@@ -783,10 +805,11 @@ final class BeanController {
             guard let self else { return }
             // 给最后几百毫秒的尾音留足缓冲送进 BlackHole，避免吞掉最后一个字
             try? await Task.sleep(nanoseconds: 380_000_000)
+            guard self.streamPhase == .stopping, self.session === s else { return }
 
             // 如果是由录音豆物理按键停的，发一次快捷键通知 Chatterfly 结束识别
             if triggeredByBeanButton {
-                self.hotkey.trigger(self.shortcutMode)
+                self.hotkey.trigger(self.dictationShortcut)
             } else {
                 // 如果是由键盘 fn 停的，发命令让录音豆暂停并收尾文件
                 _ = try? await s.pauseRecording()

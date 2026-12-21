@@ -38,3 +38,7 @@ Disclaimer:
 This project is not affiliated with, endorsed by, or sponsored by Anker Innovations or Feishu/Lark.
 "soundcore", "Anker", and "BlackHole" are trademarks of their respective owners and are used here
 only to identify the hardware and virtual audio driver this software works with.
+
+This fork combines forrestchang/beanmic and lewangdev/aipassportmic.
+Changes include missed stop handling, BLE timing, protected partition layout
+and a Doubao IME setup guide.

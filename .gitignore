@@ -6,3 +6,8 @@
 dist/
 *.dmg
 *.log
+d3200-auth.json
+*.pem
+*.key
+.env
+.env.local

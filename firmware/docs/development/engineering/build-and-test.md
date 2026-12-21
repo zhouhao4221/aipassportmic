@@ -14,12 +14,7 @@ the [environment bootstrap](environment-setup.md) first.
 > you need existing settings or records, export or otherwise save them first.
 > See [flashing and stored data](firmware-layout.md#flashing-and-stored-data).
 
-> Prefer `./tools/validate.sh --firmware` for firmware builds. Flash its
-> verified `build/AI-Passport-Mic-full.bin` at offset `0x0` for a blank
-> device or an intentional complete refresh. The merged image may reset NVS;
-> use segmented `idf.py flash` when existing NVS state must be preserved. Treat
-> `idf.py build` and `idf.py flash` as incremental development commands, not the
-> default delivery path.
+> Run `./tools/validate.sh --firmware` for build validation. Follow [application-only flashing](../../../README.md#flashing) to preserve the original bootloader and partition table.
 
 ```bash
 source <path-to-esp-idf-v5.5.3>/export.sh
@@ -27,7 +22,7 @@ idf.py --version             # must report ESP-IDF v5.5.3
 ./tools/validate.sh --firmware # preferred: build and verify merged 0x0 image
 idf.py set-target esp32c3     # fresh checkout or changed target
 idf.py build                  # optional incremental application build
-idf.py flash monitor          # optional incremental application flash
+idf.py app-flash monitor          # optional incremental application flash
 idf.py fullclean              # remove stale generated build state only
 ```
 
