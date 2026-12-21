@@ -1,6 +1,6 @@
 # 在 Mac 上用 AI Passport 和豆包输入法说话打字
 
-[English](README.md) · [项目首页](../../../README.zh-CN.md)
+[English](README.md) · [项目首页](../../../README.md)
 
 设置好后，在输入框里**按一次设备 OK 开始说话，再按一次 OK 结束**。不需要一直按住。以下步骤适用于已刷入麦克风固件的 AI Passport。
 
@@ -10,7 +10,7 @@
 
 | Mac 客户端 | 豆包中选择的麦克风 | 准备工作 |
 | --- | --- | --- |
-| [AI Passport Mic](https://github.com/zhouhao4221/aipassportmic/blob/main/README.zh-CN.md)（本次实测） | `AI Passport Mic` | 首次启动时按提示安装内置虚拟麦克风驱动 |
+| [AI Passport Mic](../../../README.md)（本次实测） | `AI Passport Mic` | 首次启动时按提示安装内置虚拟麦克风驱动 |
 | [BeanMic 原版](https://github.com/forrestchang/beanmic/blob/main/README.zh-CN.md) | `BlackHole 2ch` | 按原版说明安装 BlackHole 2ch。此组合未在本次测试中验证 |
 
 打开客户端，允许蓝牙访问，等客户端显示设备就绪。打开菜单栏里的客户端菜单，将「按钮绑定」设为 **fn（单击开关）**。「仅麦克风」只传声音，需另行触发豆包。

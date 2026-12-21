@@ -1,6 +1,6 @@
 # Dictate on a Mac with AI Passport and Doubao IME
 
-[简体中文](README.zh_CN.md) · [Project home](../../../README.md)
+[简体中文](README.zh_CN.md) · [Project home](../../../README.en.md)
 
 With microphone firmware installed, **press OK once to dictate and once more to stop**. You can release the button while speaking.
 

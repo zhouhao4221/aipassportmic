@@ -1,132 +1,114 @@
 # AI Passport Mic
 
-**Turn a FoloToy AI Passport or an Anker soundcore Work recorder (D3200 / Feishu AI Recording Bean) into a real-time wireless Mac microphone — works even in MacBook clamshell mode.**
+[![构建状态](https://github.com/zhouhao4221/aipassportmic/actions/workflows/build.yml/badge.svg)](https://github.com/zhouhao4221/aipassportmic/actions/workflows/build.yml) · [English](README.en.md) · [豆包设置指南](docs/firmwares/ai-passport-mic/README.zh_CN.md) · [固件说明](firmware/README.zh_CN.md)
 
-[中文说明](README.zh-CN.md)
+**把 FoloToy AI Passport 当作 Mac 的无线麦克风。** 在输入框里按一下设备的 OK 键开始说话，再按一下结束。也可以在会议软件里选择 `AI Passport Mic`，用设备控制开关麦。
 
-[Doubao IME setup](docs/firmwares/ai-passport-mic/README.md) · [Device firmware](firmware/README.md)
+本项目从 [lewangdev/aipassportmic](https://github.com/lewangdev/aipassportmic/tree/main) 合入了 **AI Passport 固件、macOS 客户端的设备适配和内置虚拟麦克风驱动**。感谢 Le Wang 的工作。GitHub 上的直接 fork 来源是 Jiayuan Zhang 的 [forrestchang/beanmic](https://github.com/forrestchang/beanmic)。[合并记录](https://github.com/zhouhao4221/aipassportmic/commit/e5a275c)保留了两边的提交历史。
 
-This fork combines [BeanMic](https://github.com/forrestchang/beanmic) and [AI Passport Mic](https://github.com/lewangdev/aipassportmic). It requests a shorter BLE interval after idle and handles missed stop notifications. Build from source below to get these changes.
+## 下载构建版本
 
-This repository has two parts:
+登录 GitHub，打开 [Actions 构建列表](https://github.com/zhouhao4221/aipassportmic/actions/workflows/build.yml)，选择一次成功的运行，在页面底部的 **Artifacts** 下载对应压缩包。文件名末尾的提交号标明源码版本。建议从同一次运行下载两个包。
 
-- **AI Passport Mic app** (repository root): a macOS menu bar app that receives live audio from the device over Bluetooth and feeds it into the app's built-in virtual microphone, "AI Passport Mic".
-- **AI Passport microphone firmware** ([`firmware/`](firmware/)): flash it onto a FoloToy AI Passport to use the device as the microphone for the app above.
+| 你需要什么 | 下载哪个包 | 解压后怎么用 |
+| --- | --- | --- |
+| Apple 芯片 Mac 客户端，macOS 14 及以上 | `macos-arm64-…` | 再解压其中的 `AI-Passport-Mic.zip`，把应用拖到「应用程序」 |
+| FoloToy AI Passport 的 ESP32-C3 固件 | `firmware-esp32c3-…` | 只把 `AI-Passport-Mic.bin` 写入兼容设备的应用分区，见下文 |
 
-The app derives from [BeanMic](https://github.com/forrestchang/beanmic) by Jiayuan Zhang, adding a built-in virtual microphone driver and AI Passport support.
+两个包都带有 `COMMIT` 和 `SHA256SUMS`。在解压目录执行 `shasum -a 256 -c SHA256SUMS` 核对文件。Mac 版采用临时签名，未经 Apple 公证。仅在确认来源可信后安装。客户端更新后可能需要重新授予辅助功能权限。
 
-## Why?
+## 第一次使用
 
-Apple Silicon and T2 MacBooks physically disconnect the built-in microphone when the lid is closed. Meanwhile, Bluetooth devices such as AI Passport and the soundcore Work recorder aren't exposed as standard macOS audio input devices.
+### 1. 准备设备
 
-The AI Passport Mic app bridges the device's encrypted BLE live audio stream into its **built-in virtual microphone, "AI Passport Mic"**, so any macOS voice input method (Chatterfly, Typeless, Wispr Flow, Superwhisper, Apple Dictation, etc.) or app can use it as a regular external microphone. **No separate BlackHole install is needed.**
+已装麦克风固件的 AI Passport 可以直接开机。使用 soundcore Work（D3200）录音豆的用户跳过刷机步骤，**不要给录音豆刷入 AI Passport 固件**。
 
-## Features
+需要更新 AI Passport 时，先核对[分区布局](firmware/docs/development/engineering/firmware-layout.zh_CN.md)。以下命令只适用于已有原厂引导程序和恢复入口、8 MB Flash、factory 分区从 `0x10000` 开始且容量为 3 MiB 的设备。布局不明时请停止。
 
-- **Built-in virtual microphone**: The app ships its own virtual audio driver and installs it with a single admin prompt on first launch. Only one input device, `AI Passport Mic`, is added — nothing new appears in your speaker list.
-- **Live virtual microphone**: Decrypts and decodes the BLE live audio stream via Apple AudioToolbox, with roughly 0.3–0.5 s end-to-end latency.
-- **Two usage modes**:
-  - **Always-On Mic Mode (Recommended)**: Keep the device streaming continuously and trigger your voice input method with your regular keyboard shortcut (e.g., `fn`). Zero cold-start latency.
-  - **Button → Shortcut Mode**: Optionally bind the device's physical button to synthesize `fn`, `⌥ Space`, or `⌃ Space` on macOS (plus optional reverse sync when pressing keyboard `fn`).
-- **Built for all-day use**:
-  - Constant O(1) memory streaming (no unbounded frame accumulation).
-  - Audio is pinned to the virtual device through a CoreAudio HALOutput unit, so switching speakers or plugging in headphones/displays can never route it to a physical speaker.
-  - Auto-recovers when Bluetooth reconnects mid-recording or the Mac wakes from sleep.
-  - Protects the virtual microphone against input-method audio ducking/muting.
-  - Auto-cleans temporary recordings from the device when a session stops.
-  - Native **Launch at Login** support.
-- **No cloud**: Pure Swift using Apple frameworks (`CoreBluetooth`, `CryptoKit`, `AudioToolbox`, `AVFoundation`, `CoreAudio`).
+在装有 esptool 4.x 的 Python 环境中，进入固件解压目录，确认 USB 串口并将 `PORT` 替换为实际路径。
 
-## Prerequisites
+```bash
+python3 -m serial.tools.list_ports -v
+python3 -m esptool --chip esp32c3 --port PORT write_flash 0x10000 AI-Passport-Mic.bin
+python3 -m esptool --chip esp32c3 --port PORT verify_flash 0x10000 AI-Passport-Mic.bin
+```
 
-- macOS 14+ (Apple Silicon recommended)
-- **Full Xcode** (not just the Command Line Tools) — the bundled driver is built with `xcodebuild`
-- Network access on the first build: the script fetches a pinned version of the [BlackHole](https://github.com/ExistentialAudio/BlackHole) source to build the driver
+**不要从 0x0 写入此文件，也不要整片擦除。** 保留原有引导程序、分区表、NVS、设备身份和 Recovery。应用镜像不能用来初始化裸板。
 
-## Build & Install
+### 2. 连接 Mac
+
+1. 退出其他正在连接设备的客户端。打开 AI Passport Mic，按提示安装内置虚拟麦克风驱动。需要管理员授权，音频服务会短暂重启。
+2. 允许蓝牙访问，等菜单栏显示设备就绪。在目标软件中选择输入设备 **AI Passport Mic**。无需单独安装 BlackHole。
+3. 只想传声音时，将「按钮绑定」设为「仅麦克风」。需要用 OK 键触发豆包时，按下表配置。
+
+### 3. 用 OK 键控制豆包语音输入
+
+| 位置 | 设置 |
+| --- | --- |
+| AI Passport Mic 菜单栏 | 按钮绑定选 `fn（单击开关）`，按提示授予辅助功能权限 |
+| macOS → 系统设置 → 键盘 | 「按 🌐 键以」选「不执行任何操作」，避免切换输入法 |
+| 豆包输入法 → 语音输入 | 先把长按模式改为左侧 `⌥ Option`，再把免按模式设为 `fn` |
+| 豆包输入法 → 麦克风选择 | 明确选择 `AI Passport Mic`，即使系统默认输入已选对也要检查 |
+
+选中豆包输入法，点击空白文稿。按 OK，说一句话，确认文字出现后再按 OK。检查语音浮窗是否关闭，等十秒再试一次。遇到关麦时才出现浮窗、没有文字或授权失效，请看[豆包设置与排查](docs/firmwares/ai-passport-mic/README.zh_CN.md)。
+
+## 这个分支改了什么
+
+- **减少待机后开麦的等待。** AI Passport 在待机和推流时都请求 15 毫秒 BLE 连接间隔，实际间隔由双方协商。代价可能是待机耗电增加，尚未测量。
+- **补处理漏收的关麦通知。** 客户端检查音频结束包对应的文件和会话。设备状态查询也能确认停录，避免客户端已空闲而输入法还在收音。
+- **保护原机分区。** 应用限制为 3 MiB，保留 `cardid` 和 Recovery。Actions 只提供应用镜像。
+- **自动编译。** 向 main 推送代码时分别构建客户端和固件，纯文档提交跳过。维护者可在 Actions 中选择 **Run workflow** 手动构建。产物保留 30 天。
+
+同一台 AI Passport 在合并前的对照测试中，Mac 从收到开麦事件到把首帧送入虚拟麦克风的时间由 830–959 毫秒降至 **75–120 毫秒**，各测试三次。这个指标不含语音识别和文字上屏时间。音频经 BLE 传到 Mac，所选输入法或会议软件如何处理音频取决于其自身设置。
+
+## 从源码构建
+
+Mac 端需要完整 Xcode，首次编译会下载固定版本的 BlackHole 源码。打包脚本会退出正在运行的同名客户端并安装到用户的应用程序目录，请先结束收音。
 
 ```bash
 git clone https://github.com/zhouhao4221/aipassportmic.git
 cd aipassportmic
+swift test
 ./scripts/build-app.sh
 open "$HOME/Applications/AI Passport Mic.app"
 ```
 
-`build-app.sh` builds the app, builds the virtual audio driver via `scripts/build-driver.sh`, packages both into `~/Applications/AI Passport Mic.app`, and signs it (with your local Apple Development certificate if one exists, ad-hoc otherwise; set `AIPM_SIGN_IDENTITY=-` to force ad-hoc signing).
+固件使用 ESP-IDF 5.5.3。激活环境后进入 `firmware/`，运行 `idf.py build`。应用镜像位于 `build/AI-Passport-Mic.bin`。详见[固件构建和验证](firmware/README.zh_CN.md)及[自动构建配置](.github/workflows/build.yml)。
 
-## Setup
+## 录音豆兼容性（仅 D3200）
 
-1. On first launch the app shows an **administrator prompt** to install the virtual microphone driver (macOS only loads audio drivers from the system folder `/Library/Audio/Plug-Ins/HAL`, so this one-time authorization is unavoidable). System audio drops out for a second or two during the install.
-   - If you cancel, install it later from the menu bar: **安装虚拟麦克风「AI Passport Mic」…** (Install virtual microphone).
-2. Grant **Bluetooth** permission when macOS prompts.
-3. In **System Settings → Sound → Input** (or inside your voice input app), select **`AI Passport Mic`**.
-4. Start capturing on the device (press OK on AI Passport, or the button on the recorder), or click **开始收音** (Start Recording) in the menu bar.
-   - **Recommended**: Keep button binding set to **Mic Only** and use your normal keyboard hotkey (`fn`, etc.) in your voice input app for instant zero-latency dictation.
-   - **Optional**: If you want the device's button to trigger a macOS shortcut (`fn`, `⌥ Space`, `⌃ Space`), select it in the menu bar and grant **Accessibility** permission.
+部分要求连接认证的固件（如飞书版 `05.00`）在未完成 `0B/8B` 绑定密钥认证前，会对 `1A/07`（实时流）和 `1B/0E`（文件列表）返回 `0xFF`。
 
-**Upgrading from BeanMic**: installing the new driver automatically removes the old `BeanMicAudio.driver`; afterwards, select `AI Passport Mic` again in System Settings or your voice input app. You can delete the old `BeanMic.app`.
-
-## Virtual Microphone Driver
-
-| Item | Details |
-|---|---|
-| Driver | `/Library/Audio/Plug-Ins/HAL/AIPassportMicAudio.driver` |
-| Input device (select this in your app) | `AI Passport Mic`, 48 kHz, 2 channels |
-| Output device | `AI Passport Mic Output`, hidden; only this app writes audio to it |
-| Updates | If a newer app ships a changed driver, the app asks for authorization again on launch; the menu bar also shows **更新虚拟麦克风驱动…** (Update driver) |
-| Uninstall | Menu bar **卸载虚拟麦克风驱动…** (Uninstall driver), or run the command below |
-
-```bash
-sudo rm -rf /Library/Audio/Plug-Ins/HAL/AIPassportMicAudio.driver && sudo killall coreaudiod
-```
-
-- Coexists with BlackHole: the driver uses its own plug-in ID and device UIDs, so it can be installed alongside your own BlackHole.
-- Backward compatible: when the built-in driver isn't installed, the app falls back to an installed `BlackHole 2ch`.
-- To build only the app without the driver: `AIPM_SKIP_DRIVER=1 ./scripts/build-app.sh`.
-
-## AI Passport Firmware
-
-The [`firmware/`](firmware/) directory contains the microphone firmware for FoloToy AI Passport. It makes AI Passport advertise as a soundcore Work (D3200) recorder, so the app needs no device-specific changes. The device has a dark on-screen UI (mic, device status, and power-settings pages); press OK to open or close the mic. After a period of inactivity it turns the screen off and then deep-sleeps; any key wakes it.
-
-- [Build and update the application partition](firmware/README.md#flashing). Check the installed layout first and preserve the original bootloader and Recovery.
-- Both idle and active states request a 15 ms connection interval. See [test notes](docs/firmwares/ai-passport-mic/README.md) for timing and standby power considerations.
-
-- **Audio quality**: AI Passport streams 16 kHz wideband speech (Opus SILK) — plenty for dictation, but narrower than the recorder's full-band audio, whichever client you use.
-
-## Firmware Requiring Binding-Key Auth (e.g. Feishu Edition `05.00`)
-
-Newer auth-gated firmware (such as Feishu edition `05.00`) returns `0xFF` to `1A/07` (live stream) and `1B/0E` (file list) unless the host authenticates with `0B/8B` on each connection.
-
-- **Unchanged legacy path**: If no credentials file is present, BeanMic sends no auth frames and behaves exactly as before on `04.82` / `04.92`.
-- **External credentials only**: BeanMic intentionally does **not** perform bind/unbind (`0B/87`). You must obtain `d3200-auth.json` externally (for example, using the CLI in [imraywang/openbean#3](https://github.com/imraywang/openbean/pull/3)) and store it with `chmod 600`.
-- **Search order** (first existing file wins):
-  1. `$BEANMIC_AUTH_FILE` (if set)
+- **保留无凭据旧路径**：未放置凭据文件时，BeanMic 不发送任何认证帧，`04.82` / `04.92` 等无需认证的固件行为完全不变。
+- **仅读取外部已有凭据**：BeanMic 刻意**不内置**绑定/解绑（`0B/87`）功能。需要通过外部工具（如 [imraywang/openbean#3](https://github.com/imraywang/openbean/pull/3) 提供的 CLI）生成 `d3200-auth.json`，并设置权限为 `chmod 600`。
+- **查找顺序**（命中第一个存在的文件）：
+  1. 环境变量 `BEANMIC_AUTH_FILE`（如已设置）
   2. `~/.local/share/beanmic/d3200-auth.json`
   3. `~/Library/Application Support/openbean/d3200-auth.json`
-- **Format**:
+- **文件格式**：
   ```json
-  {"accountId": "<account-id>", "bindingKeyHex": "<64-hex-chars>"}
+  {"accountId": "<账号ID>", "bindingKeyHex": "<64位十六进制密钥>"}
   ```
-  (An optional `"email"` field triggers `0B/03` before `0B/8B` when present.)
-- **Unbinding risks**: Only an unbound recorder accepts a new bind. Unbinding in the official soundcore / Feishu app can **erase existing recordings on the device**, and binding the recorder back to the official app later invalidates the Mac-side key.
+  （可选字段 `"email"` 仅在显式提供时会于 `0B/8B` 前发送 `0B/03`。）
+- **解绑与重绑风险**：仅未绑定状态的录音豆可接受新绑定；在官方 App 中解绑**可能清空录音豆上的现有录音**，且之后重新绑回官方 App 会令 Mac 端密钥失效。
 
-## Known Limitations
+## 已知限制
 
-- The device only streams live audio while capturing; otherwise the virtual microphone outputs silence.
-- The recorder's physical button has ~0.5–1 s hardware startup latency (why Always-On Mic Mode is recommended when working at your desk).
-- Installing, updating, or uninstalling the virtual microphone driver requires an administrator password (a macOS restriction).
-- Recorder users: avoid updating official recorder firmware prematurely — newer firmware may alter BLE handshake/auth frames.
+- 设备仅在收音状态下推流，未收音时虚拟麦克风输出静音。
+- 录音豆的物理按键本身存在约 0.5～1 秒的硬件起录延迟，因此桌面办公场景更推荐使用「常驻外置麦 + 键盘快捷键」模式。
+- 安装 / 更新 / 卸载虚拟麦克风驱动需要管理员密码，这是 macOS 的限制。
+- 录音豆用户建议暂不随意升级官方新固件，避免蓝牙认证协议变更影响连接。
 
-## Acknowledgements
+## 致谢
 
-- The app derives from [BeanMic](https://github.com/forrestchang/beanmic) by Jiayuan Zhang (Apache-2.0).
-- Built on top of **OpenBeanKit** from [imraywang/openbean](https://github.com/imraywang/openbean) (Apache-2.0), with `0B/8B` binding-key authentication adapted from [@verkyyi](https://github.com/verkyyi)'s contribution in [imraywang/openbean#3](https://github.com/imraywang/openbean/pull/3).
-- BLE protocol reverse-engineering community notes from [tacshi/Soundcore](https://github.com/tacshi/Soundcore).
-- The virtual microphone driver is built from [ExistentialAudio/BlackHole](https://github.com/ExistentialAudio/BlackHole) (GPL-3.0), customized only through build-time constants with no source changes.
-- The AI Passport firmware builds on the [FoloToy/ai-passport](https://github.com/FoloToy/ai-passport) BSP (MIT).
+- App 源自 Jiayuan Zhang 的 [BeanMic](https://github.com/forrestchang/beanmic)（Apache-2.0）。
+- 底层设备协议库基于 [imraywang/openbean](https://github.com/imraywang/openbean) 的 `OpenBeanKit`（Apache-2.0），`0B/8B` 绑定密钥连接认证适配自 [@verkyyi](https://github.com/verkyyi) 在 [imraywang/openbean#3](https://github.com/imraywang/openbean/pull/3) 中的贡献。
+- 协议逆向参考了 [tacshi/Soundcore](https://github.com/tacshi/Soundcore) 社区文档。
+- 虚拟麦克风驱动由 [ExistentialAudio/BlackHole](https://github.com/ExistentialAudio/BlackHole)（GPL-3.0）编译而来，只通过编译期参数定制，未修改源码。
+- AI Passport 固件基于 [FoloToy/ai-passport](https://github.com/FoloToy/ai-passport) 的 BSP（MIT）。
 
-## License
+## 协议
 
-The app source code is licensed under the [Apache License 2.0](LICENSE) — see [NOTICE](NOTICE) for third-party attributions and disclaimers. The AI Passport firmware in `firmware/` is licensed under the [MIT License](firmware/LICENSE) (FoloToy).
+App 源码采用 [Apache License 2.0](LICENSE)，详见 [NOTICE](NOTICE)。`firmware/` 目录下的 AI Passport 固件采用 [MIT License](firmware/LICENSE)（FoloToy）。
 
-The bundled virtual microphone driver, `AIPassportMicAudio.driver`, is a separate program built from BlackHole and is licensed under **GPL-3.0**. The driver bundle includes BlackHole's license (`LICENSE-BlackHole.txt`) and its source reference (`SOURCE.txt`); the exact build steps are in [`scripts/build-driver.sh`](scripts/build-driver.sh).
+App 内打包的虚拟麦克风驱动 `AIPassportMicAudio.driver` 是基于 BlackHole 的独立程序，遵循 **GPL-3.0**；驱动包内附带了 BlackHole 的许可证（`LICENSE-BlackHole.txt`）和源码出处（`SOURCE.txt`），完整编译方法见 [`scripts/build-driver.sh`](scripts/build-driver.sh)。
