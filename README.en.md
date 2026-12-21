@@ -6,16 +6,18 @@
 
 The AI Passport firmware, device integration and bundled virtual microphone driver come from Le Wang’s [lewangdev/aipassportmic](https://github.com/lewangdev/aipassportmic/tree/main). This repository is a direct fork of Jiayuan Zhang’s [forrestchang/beanmic](https://github.com/forrestchang/beanmic). The [merge](https://github.com/zhouhao4221/aipassportmic/commit/e5a275c) preserves both projects’ histories.
 
-## Get a build
+## Downloads
 
-> **First recording after reconnecting**　Update both the firmware and client and wait for the client to be ready before pressing OK. The firmware retries its 15 ms request based on the negotiated interval. For idle devices reporting firmware `01.00`, a handshake taking at least two seconds triggers up to two reconnects before the client reports readiness. This may increase setup time. A shorter interval alone did not resolve the observed three-second delays during both handshake and first-frame delivery.
+[Latest release](https://github.com/zhouhao4221/aipassportmic/releases/latest) · [v1.2.3 release notes](https://github.com/zhouhao4221/aipassportmic/releases/tag/v1.2.3) · [SHA256SUMS](https://github.com/zhouhao4221/aipassportmic/releases/download/v1.2.3/SHA256SUMS)
 
-Sign in to GitHub, open a successful [Actions run](https://github.com/zhouhao4221/aipassportmic/actions/workflows/build.yml) and download both archives under **Artifacts**. They are named after the source commit. Extract each one and run `shasum -a 256 -c SHA256SUMS` in its directory.
+Update both components and wait for the client to report readiness before pressing OK.
 
-| Artifact | Contents |
+| v1.2.3 download | Installation |
 | --- | --- |
-| `macos-arm64-…` | Unzip `AI-Passport-Mic.zip` and move the app to Applications on an Apple silicon Mac with macOS 14 or later. The build is ad-hoc signed and has no Apple notarization. |
-| `firmware-esp32c3-…` | `AI-Passport-Mic.bin` for the AI Passport application partition only. Never flash it to a soundcore Work recorder. |
+| [Mac client](https://github.com/zhouhao4221/aipassportmic/releases/download/v1.2.3/AI-Passport-Mic-macOS-arm64.zip) | Apple silicon, macOS 14 or later. Unzip and move `AI Passport Mic.app` to Applications. The archive includes the driver source. |
+| [ESP32-C3 firmware](https://github.com/zhouhao4221/aipassportmic/releases/download/v1.2.3/AI-Passport-Mic-ESP32-C3.zip) | FoloToy AI Passport with 8 MB flash. Extract `AI-Passport-Mic.bin` and follow the partition checks below. Never flash a D3200 recorder. |
+
+Run `shasum -a 256 -c SHA256SUMS` in the directory containing both archives and the checksum file. The Mac app is ad-hoc signed and has no Apple notarization. Verify the source before installation. If Doubao shortcuts stop working after an update, remove the old Accessibility entry and add the new app.
 
 Code pushes to main build the app and firmware separately. Documentation-only updates are skipped. Maintainers can also choose **Run workflow**. Artifacts expire after 30 days.
 
@@ -39,6 +41,24 @@ This firmware advertises over Bluetooth as `soundcore Work`. The Mac audio input
 2. Choose **AI Passport Mic** in the target software. Use microphone-only mode for audio without a shortcut.
 3. For Doubao, set the client button to single-tap fn and allow Accessibility. In macOS Keyboard settings set the Globe action to Do Nothing.
 4. In Doubao, set hold to left Option, toggle to fn and the microphone to AI Passport Mic. Test OK twice in a blank document. See the [setup and troubleshooting guide](docs/firmwares/ai-passport-mic/README.md).
+
+## v1.2.3 reconnect changes and device tests
+
+Earlier tests showed a roughly three-second delay during both handshake and first-frame delivery, even at a 15 ms connection interval.
+
+- The firmware waits for initial link negotiation, then requests 15 ms and checks the actual interval. It backs off between attempts, with up to six requests per round.
+- For idle devices reporting firmware `01.00`, a handshake taking at least two seconds triggers up to two retries before the client reports readiness. This may increase setup time. On disconnect, the client sends the outstanding end shortcut to stop dictation.
+
+We simulated a 3,106 ms handshake delay on one AI Passport and observed automatic reconnection. About seven minutes after readiness, we used OK for two Doubao dictation sessions.
+
+| Session | First frame | Duration | Frames received by the Mac |
+| --- | ---: | ---: | ---: |
+| First after automatic reconnection | **103 ms** | 4.0 s | 200 |
+| Next | **93 ms** | 2.5 s | 126 |
+
+Both produced text. Doubao stopped listening after the test. Timing starts when the Mac receives the start event and ends at the first frame delivered to the virtual microphone. It excludes transcription and text insertion. Neither trial reproduced the three-second delay. Consistent recovery from naturally occurring slow links remains unverified.
+
+Tests used firmware `f59615b` and a locally built client from `c871002`. Both [release builds](https://github.com/zhouhao4221/aipassportmic/actions/runs/50738613464) use `c871002`, with identical firmware source to the tested version.
 
 ## Changes in this fork
 

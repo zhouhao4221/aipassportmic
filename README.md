@@ -6,18 +6,18 @@
 
 本项目从 [lewangdev/aipassportmic](https://github.com/lewangdev/aipassportmic/tree/main) 合入了 **AI Passport 固件、macOS 客户端的设备适配和内置虚拟麦克风驱动**。感谢 Le Wang 的工作。GitHub 上的直接 fork 来源是 Jiayuan Zhang 的 [forrestchang/beanmic](https://github.com/forrestchang/beanmic)。[合并记录](https://github.com/zhouhao4221/aipassportmic/commit/e5a275c)保留了两边的提交历史。
 
-## 下载构建版本
+## 下载与安装
 
-> **重连后首次开麦**　请同时更新固件和客户端，等客户端显示就绪再按 OK。设备会根据实际连接间隔重试 15 毫秒请求。在报告版本为 `01.00` 且未录音的设备上，如果握手耗时达到 2 秒，客户端会先自动重连，最多两次。这可能延长就绪前的等待。此前出现过握手和首帧都延迟约 3 秒的情况，单靠缩短连接间隔无法消除这种积压。
+[最新版本](https://github.com/zhouhao4221/aipassportmic/releases/latest) · [v1.2.3 更新说明](https://github.com/zhouhao4221/aipassportmic/releases/tag/v1.2.3) · [SHA256SUMS](https://github.com/zhouhao4221/aipassportmic/releases/download/v1.2.3/SHA256SUMS)
 
-登录 GitHub，打开 [Actions 构建列表](https://github.com/zhouhao4221/aipassportmic/actions/workflows/build.yml)，选择一次成功的运行，在页面底部的 **Artifacts** 下载对应压缩包。文件名末尾的提交号标明源码版本。建议从同一次运行下载两个包。
+建议同时更新客户端和固件。等菜单栏显示「就绪」后再按 OK。
 
-| 你需要什么 | 下载哪个包 | 解压后怎么用 |
+| v1.2.3 下载 | 适用设备 | 安装方法 |
 | --- | --- | --- |
-| Apple 芯片 Mac 客户端，macOS 14 及以上 | `macos-arm64-…` | 再解压其中的 `AI-Passport-Mic.zip`，把应用拖到「应用程序」 |
-| FoloToy AI Passport 的 ESP32-C3 固件 | `firmware-esp32c3-…` | 只把 `AI-Passport-Mic.bin` 写入兼容设备的应用分区，见下文 |
+| [Mac 客户端](https://github.com/zhouhao4221/aipassportmic/releases/download/v1.2.3/AI-Passport-Mic-macOS-arm64.zip) | Apple 芯片，macOS 14 或更高版本 | 解压后将 `AI Passport Mic.app` 拖入「应用程序」。包内附带虚拟麦克风驱动源码 |
+| [ESP32-C3 固件](https://github.com/zhouhao4221/aipassportmic/releases/download/v1.2.3/AI-Passport-Mic-ESP32-C3.zip) | FoloToy AI Passport，8 MB Flash | 解压后按下文核对分区，仅将 `AI-Passport-Mic.bin` 写入应用分区 |
 
-两个包都带有 `COMMIT` 和 `SHA256SUMS`。在解压目录执行 `shasum -a 256 -c SHA256SUMS` 核对文件。Mac 版采用临时签名，未经 Apple 公证。仅在确认来源可信后安装。客户端更新后可能需要重新授予辅助功能权限。
+将两个压缩包和校验文件放在同一目录，运行 `shasum -a 256 -c SHA256SUMS`。Mac 客户端采用临时签名，未经 Apple 公证。请确认来源可信后安装。更新后若无法触发豆包，请在系统设置里移除旧的辅助功能授权，再添加新版应用。
 
 ## 第一次使用
 
@@ -55,6 +55,24 @@ python3 -m esptool --chip esp32c3 --port PORT verify_flash 0x10000 AI-Passport-M
 | 豆包输入法 → 麦克风选择 | 明确选择 `AI Passport Mic`，即使系统默认输入已选对也要检查 |
 
 选中豆包输入法，点击空白文稿。按 OK，说一句话，确认文字出现后再按 OK。检查语音浮窗是否关闭，等十秒再试一次。遇到关麦时才出现浮窗、没有文字或授权失效，请看[豆包设置与排查](docs/firmwares/ai-passport-mic/README.zh_CN.md)。
+
+## v1.2.3 重连优化与实测
+
+此前，蓝牙握手和首次开麦都曾出现约 3 秒的延迟。即使连接间隔已降至 15 毫秒，音频仍可能积压。
+
+- **固件**等初始连接参数交换完成后再请求 15 毫秒间隔，根据实际协商结果逐步延长重试间隔，每轮最多请求 6 次。
+- **Mac 客户端**在设备报告版本为 `01.00`、未录音且握手耗时达到 2 秒时，先自动重连，最多两次。就绪前可能多等几秒。发生断流重连时，客户端会为尚未结束的语音输入补发一次快捷键，避免豆包继续收音。
+
+在一台 AI Passport 上模拟 3106 毫秒的握手延迟，客户端自动重连成功。就绪约 7 分钟后，用设备 OK 键连续测试两次豆包语音输入。
+
+| 测试 | 首帧延迟 | 收音时长 | Mac 收到的音频帧 |
+| --- | ---: | ---: | ---: |
+| 自动重连后首次开麦 | **103 毫秒** | 4.0 秒 | 200 |
+| 再次开麦 | **93 毫秒** | 2.5 秒 | 126 |
+
+两次输入均正常，结束后确认豆包停止收音。首帧延迟从 Mac 收到开麦事件算到首帧送入虚拟麦克风，不含识别和文字上屏时间。两次均未复现 3 秒延迟，尚未验证自然发生的慢连接能否每次恢复。
+
+测试使用固件 `f59615b` 和本地编译的客户端 `c871002`。发布包来自 [Actions 构建](https://github.com/zhouhao4221/aipassportmic/actions/runs/50738613464)，两端均基于 `c871002`，固件源码与实测版相同。
 
 ## 这个分支改了什么
 
