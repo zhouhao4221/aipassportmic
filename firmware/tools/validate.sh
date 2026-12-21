@@ -112,6 +112,9 @@ run_static_checks() {
     "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Imain \
         tests/test_mic_policy.c main/mic_policy.c -o "${test_dir}/test_mic_policy"
     "${test_dir}/test_mic_policy"
+    "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Imain \
+        tests/test_mic_link.c -o "${test_dir}/test_mic_link"
+    "${test_dir}/test_mic_link"
     PYTHONDONTWRITEBYTECODE=1 python3 tests/test_sc_client_compat.py
     "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Icomponents/bsp/src \
         tests/test_bsp_display_rounding.c components/bsp/src/bsp_display_rounding.c \

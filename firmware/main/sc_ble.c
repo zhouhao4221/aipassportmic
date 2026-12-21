@@ -1,5 +1,6 @@
 // main/sc_ble.c —— D3200 BLE 外设实现(NimBLE)。
 #include "sc_ble.h"
+#include "mic_link.h"
 
 #include <string.h>
 
@@ -52,15 +53,6 @@ static uint8_t s_mac[6];
 static bool s_mac_valid;
 static volatile bool s_adv_slow;
 static volatile uint16_t s_conn_itvl;
-static volatile sc_ble_link_mode_t s_link_mode = SC_BLE_LINK_FAST;
-
-// Keep both microphone link states at 15 ms so the first audio frames do not queue after idle.
-static const struct ble_gap_upd_params LINK_FAST = {
-    .itvl_min = 12, .itvl_max = 12, .latency = 0, .supervision_timeout = 400,
-};
-static const struct ble_gap_upd_params LINK_IDLE = {
-    .itvl_min = 12, .itvl_max = 12, .latency = 0, .supervision_timeout = 400,
-};
 
 static int gap_event(struct ble_gap_event *event, void *arg);
 
@@ -224,18 +216,13 @@ static int gap_event(struct ble_gap_event *event, void *arg)
             s_conn = event->connect.conn_handle;
             s_mtu = 23;
             s_subscribed = false;
+            s_conn_itvl = 0;
             struct ble_gap_conn_desc d;
             if (ble_gap_conn_find(s_conn, &d) == 0) {
+                s_conn_itvl = d.conn_itvl;
                 ESP_LOGI(TAG, "已连接 handle=%u 间隔=%u×1.25ms 延迟=%u 超时=%u×10ms", s_conn, d.conn_itvl,
                          d.conn_latency, d.supervision_timeout);
             }
-            // 刚连上先用快档:握手、读设备信息、可能紧接着开实时流(约 9 KB/s)。
-            // 空闲后由上层切到 IDLE 档省电。
-            s_conn_itvl = 0;
-            if (ble_gap_conn_find(s_conn, &d) == 0) s_conn_itvl = d.conn_itvl;
-            s_link_mode = SC_BLE_LINK_FAST;
-            struct ble_gap_upd_params up = LINK_FAST;
-            ble_gap_update_params(s_conn, &up);
             int dl = ble_gap_set_data_len(s_conn, 251, 2120);
             if (dl != 0) ESP_LOGW(TAG, "请求数据长度扩展失败: %d", dl);
             // 2M PHY:每包空口时间减半,同样的连接间隔里能多发几包。
@@ -267,7 +254,7 @@ static int gap_event(struct ble_gap_event *event, void *arg)
         break;
     case BLE_GAP_EVENT_CONN_UPDATE: {
         struct ble_gap_conn_desc d;
-        if (ble_gap_conn_find(event->conn_update.conn_handle, &d) == 0) {
+        if (event->conn_update.conn_handle == s_conn && ble_gap_conn_find(s_conn, &d) == 0) {
             s_conn_itvl = d.conn_itvl;
             ESP_LOGI(TAG, "连接参数 status=%d 间隔=%u×1.25ms 延迟=%u 超时=%u×10ms", event->conn_update.status,
                      d.conn_itvl, d.conn_latency, d.supervision_timeout);
@@ -284,6 +271,8 @@ static int gap_event(struct ble_gap_event *event, void *arg)
     case BLE_GAP_EVENT_MTU:
         s_mtu = event->mtu.value;
         ESP_LOGI(TAG, "MTU=%u", s_mtu);
+        break;
+    case BLE_GAP_EVENT_NOTIFY_TX:  // 每个音频通知都会触发，避免串口日志阻塞主机任务。
         break;
     case BLE_GAP_EVENT_ADV_COMPLETE:
         restart_adv();
@@ -404,21 +393,16 @@ void sc_ble_set_adv_state(const sc_ble_adv_state_t *adv)
     if (s_initialized && ble_gap_adv_active()) restart_adv();
 }
 
-void sc_ble_set_link_mode(sc_ble_link_mode_t mode)
+void sc_ble_request_interval(void)
 {
     uint16_t c = s_conn;
-    if (!s_initialized || c == BLE_HS_CONN_HANDLE_NONE || mode == s_link_mode) return;
-    struct ble_gap_upd_params up = mode == SC_BLE_LINK_FAST ? LINK_FAST : LINK_IDLE;
+    if (!s_initialized || c == BLE_HS_CONN_HANDLE_NONE) return;
+    struct ble_gap_upd_params up = {
+        .itvl_min = MIC_LINK_TARGET, .itvl_max = MIC_LINK_TARGET,
+        .latency = 0, .supervision_timeout = 400,
+    };
     int rc = ble_gap_update_params(c, &up);
-    if (rc == BLE_HS_EALREADY) {
-        return;     // 上一次参数更新还没完成:不记录,下个 tick 重试
-    }
-    if (rc == 0) {
-        s_link_mode = mode;
-        ESP_LOGI(TAG, "请求连接参数:%s", mode == SC_BLE_LINK_FAST ? "快速(推流)" : "省电(待机)");
-    } else {
-        ESP_LOGW(TAG, "请求连接参数失败: %d", rc);
-    }
+    if (rc != 0 && rc != BLE_HS_EALREADY) ESP_LOGW(TAG, "请求连接参数失败: %d", rc);
 }
 
 uint16_t sc_ble_conn_interval(void)

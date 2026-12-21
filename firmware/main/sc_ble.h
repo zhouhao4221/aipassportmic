@@ -1,5 +1,5 @@
 // main/sc_ble.h —— D3200 BLE 外设:广播、GATT(WRITE 0x7777 / NOTIFY 0x8888)、通知发送。
-// 另提供省电用的连接参数 / 广播间隔切换(见 sc_ble_set_link_mode / sc_ble_set_adv_slow)。
+// 另提供省电用的连接参数 / 广播间隔切换(见 sc_ble_request_interval / sc_ble_set_adv_slow)。
 #pragma once
 
 #include <stdbool.h>
@@ -31,13 +31,8 @@ uint16_t sc_ble_mtu(void);
 void sc_ble_set_adv_state(const sc_ble_adv_state_t *adv);
 void sc_ble_disconnect(void);
 
-// 连接参数档位。FAST:15~30 ms 间隔,实时音频推流需要;IDLE:90~120 ms 间隔,待机省电,
-// Mac 发来的命令最多多等约一个间隔。只是向主机"请求",最终参数由 Mac 决定。
-typedef enum {
-    SC_BLE_LINK_FAST = 0,
-    SC_BLE_LINK_IDLE,
-} sc_ble_link_mode_t;
-void sc_ble_set_link_mode(sc_ble_link_mode_t mode);
+// 异步请求 15 ms 间隔，最终参数由主机协商决定。
+void sc_ble_request_interval(void);
 // 当前协商到的连接间隔(单位 1.25 ms);未连接返回 0。
 uint16_t sc_ble_conn_interval(void);
 // 未连接时的广播间隔:false = 100~150 ms(快速被发现),true = 500~700 ms(省电)。

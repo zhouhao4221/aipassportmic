@@ -8,6 +8,7 @@
 
 #include "bsp_battery.h"
 #include "mic_store.h"
+#include "mic_link.h"
 #include "sc_audio.h"
 #include "sc_ble.h"
 #include "sc_crypto.h"
@@ -38,8 +39,6 @@ static const char *TAG = "mic_core";
 #define XFER_BLE_UNITS       6             // 每个通知帧的单元数(约 1 KB,按 MTU 拆包)
 #define BIND_CONFIRM_MS      60000         // 配对请求后等用户按 OK 的时间
 #define ORPHAN_STOP_MS       60000         // 收音中却没有 Mac 在接收:超过即自动关麦
-#define FAST_LINK_HOLD_MS    5000          // 推流结束后保持快速连接参数的时间
-#define CONNECT_FAST_MS      8000          // 刚连接时保持快速连接参数(握手、读信息)
 #define ADV_FAST_MS          60000         // 断开/开机/按键后快速广播的时长
 #define TOAST_MS             2500
 
@@ -97,8 +96,7 @@ static int8_t s_rssi;
 static int64_t s_last_active_ms;
 static int64_t s_last_wake_ms;
 static int64_t s_link_change_ms;
-static int64_t s_connected_at;
-static int64_t s_fast_until;
+static mic_link_retry_t s_link_retry;
 static int64_t s_orphan_since;
 static uint32_t s_total_live_s;
 
@@ -392,6 +390,7 @@ static void on_audio_frame(const uint8_t *frame, uint8_t len, void *ctx)
 static bool record_start(void)
 {
     if (s_rec_status == SC_REC_RECORDING) return true;
+    mic_link_recording(&s_link_retry);
     if (s_rec_status == SC_REC_STOPPED) {
         uint8_t key[32], nonce[16];
         sc_crypto_random(key, sizeof(key));
@@ -780,12 +779,8 @@ static void tick(void)
         s_orphan_since = 0;
     }
 
-    // 连接参数:推流/收音时快,空闲时慢(省电)。
     if (s_connected) {
-        if (s_rec_status == SC_REC_RECORDING || s_xfer_busy || t - s_connected_at < CONNECT_FAST_MS) {
-            s_fast_until = t + FAST_LINK_HOLD_MS;
-        }
-        sc_ble_set_link_mode(t < s_fast_until ? SC_BLE_LINK_FAST : SC_BLE_LINK_IDLE);
+        if (mic_link_request_due(&s_link_retry, t, sc_ble_conn_interval())) sc_ble_request_interval();
     } else {
         lock();
         int64_t since = s_link_change_ms > s_last_active_ms ? s_link_change_ms : s_last_active_ms;
@@ -834,7 +829,7 @@ static void handle_event(const ev_t *ev)
         break;
     case EV_BLE_CONNECT:
         sc_rx_init(&s_rx, true);
-        s_connected_at = t;
+        s_link_retry = mic_link_connected(t);
         lock();
         s_connected = true;
         s_link = MIC_LINK_CONNECTING;
