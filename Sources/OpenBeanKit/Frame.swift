@@ -12,6 +12,11 @@ public struct Packet: CustomStringConvertible, Sendable {
     public var payload: ArraySlice<UInt8> { raw.count > 10 ? raw[9..<(raw.count - 1)] : [] }
     public var isSuccess: Bool { (status & 0x0F) == 1 }
 
+    /// Private device notification, accepted only after FrameAssembler validates the frame.
+    public var isPassportReturn: Bool {
+        raw.count == 11 && type == 0x01 && id == 0xF1 && status == 1 && payload.first == 0x0D
+    }
+
     public init(raw: [UInt8]) { self.raw = raw }
 
     public var description: String {

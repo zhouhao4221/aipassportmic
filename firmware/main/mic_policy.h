@@ -65,3 +65,14 @@ uint8_t mic_settings_next_disc_sleep(uint8_t v);
 uint8_t mic_settings_next_idle_sleep(uint8_t v);
 
 void mic_policy_eval(const mic_settings_t *set, const mic_power_in_t *in, mic_power_out_t *out);
+
+// Preserve the explicit sleep confirmation and critical battery warning.
+static inline bool mic_sleep_show_notice(mic_screen_t screen, mic_sleep_reason_t reason)
+{
+    return screen != MIC_SCREEN_OFF || reason == MIC_SLEEP_MANUAL || reason == MIC_SLEEP_LOW_BATTERY;
+}
+
+static inline bool mic_return_allowed(bool subscribed, bool session_active, bool pairing, bool stopped)
+{
+    return subscribed && session_active && !pairing && stopped;
+}

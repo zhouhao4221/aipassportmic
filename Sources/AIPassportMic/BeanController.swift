@@ -440,6 +440,15 @@ final class BeanController {
         link.sync {
             let prev = link.onEvent
             link.onEvent = { [weak self, weak s] pkt in
+                if pkt.isPassportReturn, info?.isPassport == true {
+                    let received = ProcessInfo.processInfo.systemUptime
+                    Task { @MainActor [weak self, weak s] in
+                        guard let self, let s, self.session === s, self.connectionState == .ready,
+                              self.streamPhase == .idle, self.shortcutMode != .none,
+                              ProcessInfo.processInfo.systemUptime - received < 0.5 else { return }
+                        self.hotkey.pressReturn()
+                    }
+                }
                 if let id = StreamEnd.fileID(type: pkt.type, id: pkt.id, success: pkt.isSuccess, payload: pkt.payload) {
                     Task { @MainActor [weak self, weak s] in
                         // Give the ordinary stop notification priority, regardless of arrival order.

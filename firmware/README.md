@@ -32,7 +32,8 @@ the screen follows.
 | Key | Action |
 | --- | --- |
 | OK click | Open / close the mic (works with the screen off); confirm a pairing request |
-| ▼ / ▲ click | Mic page → device status → power settings |
+| Home, tap ▼ | Send Return to the focused Mac app after stopping capture. Requires the updated client, a shortcut binding and Accessibility permission. |
+| Home, hold ▼ / tap ▲ | Device status / power settings |
 | On the settings page ▲ / ▼ / OK | Select / change; long-press OK returns to the mic page |
 
 While the screen is off or dimmed, ▲/▼ only wake it.
@@ -64,7 +65,7 @@ and battery at the top right (with a bolt when powered over USB). UI text is Chi
 - **Power settings**: screen-on time, sleep when disconnected, sleep when connected but idle,
   sleep now; the footer shows when the device will sleep. Settings persist in NVS.
 - **Pairing request** and **sleep notice** overlays. A key press during the two-second sleep
-  notice cancels it (except for an empty battery).
+  window cancels sleep (except for an empty battery). If the screen is already off, it stays off during disconnected or idle sleep transitions. Only a button wakes the device from deep sleep.
 
 Other pages return to the mic page after 20 s without input.
 
