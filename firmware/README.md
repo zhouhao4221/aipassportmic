@@ -42,7 +42,7 @@ While the screen is off or dimmed, ▲/▼ only wake it.
 
 The firmware checks two consecutive charge readings against cell voltage. Missing, unstable or contradictory samples show as `--`. The USB icon indicates a host connection. Check charge and voltage on the status screen after unplugging. Low-charge protection runs separately from the display filter.
 
-After 15 seconds of inactivity the device requests a 15 ms interval with peripheral latency 4, allowing it to skip up to four idle events. Starting capture immediately requests zero latency. The host can reject either request. Saved sleep timers remain unchanged. Measure screen-off current, wake-up charge and first-frame delay separately.
+The device requests a 15 ms interval and permission to skip up to four idle connection events. It keeps suitable parameters across capture starts and stops. If a live stream averages fewer than 20 frames per second with at least 30 retries over a window of at least 500 ms, the firmware requests a peripheral latency change between 0 and 4 to prompt rescheduling. It makes at most three recovery requests per stream. The host may reject them. Saved sleep timers remain unchanged. Measure screen-off current, wake-up charge and first-frame delay separately.
 
 ### Live audio diagnostics
 

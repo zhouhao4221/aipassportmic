@@ -88,7 +88,6 @@ static mic_link_t s_link = MIC_LINK_OFF;
 static mic_battery_t s_gauge = {.displayed = -1, .protection = -1};
 static int s_battery_mv = -1;
 static int s_last_report = -2;
-static int64_t s_fast_until;
 static uint8_t s_mac[6];
 static char s_serial[17];
 static char s_toast[48];
@@ -106,7 +105,7 @@ static uint32_t s_total_live_s;
 static job_t s_job;
 static volatile bool s_xfer_busy;
 static volatile bool s_xfer_realtime;
-static volatile uint32_t s_xfer_file, s_xfer_sent;
+static volatile uint32_t s_xfer_file, s_xfer_sent, s_xfer_retries;
 
 static int64_t s_bind_deadline;          // 0 = 没有待确认的配对请求(仅 core 任务访问)
 static volatile bool s_bind_pending;
@@ -322,12 +321,13 @@ static void xfer_run(const job_t *job)
     }
     s_xfer_file = job->file_id;
     s_xfer_sent = 0;
+    s_xfer_retries = 0;
     s_xfer_realtime = job->realtime;
     s_xfer_busy = true;
     ESP_LOGI(TAG, "BLE %s推流 %lu 从帧 %lu(%s)", job->realtime ? "实时" : "离线",
              (unsigned long)job->file_id, (unsigned long)seq, file.encrypt ? "加密" : "明文");
     bool done = false;
-    uint32_t retries = 0, skipped = 0;
+    uint32_t skipped = 0;
     int64_t report_at = now_ms() + 5000;
     while (job_current(job->gen) && sc_ble_subscribed()) {
         // A 176-byte live slice fits one notification on the Mac (ATT MTU 247).
@@ -343,7 +343,7 @@ static void xfer_run(const job_t *job)
         unlock();
         if (job->realtime && now_ms() >= report_at) {
             ESP_LOGI(TAG, "live sent=%lu retries=%lu skipped=%lu mtu=%u interval=%u latency=%u",
-                     (unsigned long)s_xfer_sent, (unsigned long)retries, (unsigned long)skipped,
+                     (unsigned long)s_xfer_sent, (unsigned long)s_xfer_retries, (unsigned long)skipped,
                      sc_ble_mtu(), sc_ble_conn_interval(), sc_ble_conn_latency());
             report_at = now_ms() + 5000;
         }
@@ -353,7 +353,7 @@ static void xfer_run(const job_t *job)
             esp_err_t err = sc_ble_send(s_xfer_frame, n, single ? 0 : 3000);
             if (err == ESP_ERR_TIMEOUT) {
                 // Retry outside the TX mutex so a stop or status reply can go first.
-                retries++;
+                s_xfer_retries++;
                 if (single) vTaskDelay(pdMS_TO_TICKS(5));
                 continue;
             }
@@ -411,11 +411,20 @@ static void on_audio_frame(const uint8_t *frame, uint8_t len, void *ctx)
     if (s_xfer_busy && s_xfer_realtime) xTaskNotifyGive(s_xfer_task);
 }
 
-static void update_link(int64_t t, bool idle)
+static void update_link(int64_t t)
 {
-    if (s_connected && mic_link_request_due(&s_link_retry, t, sc_ble_conn_interval(),
-                                             sc_ble_conn_latency(), idle)) {
-        sc_ble_request_interval(idle);
+    uint16_t interval = sc_ble_conn_interval();
+    uint16_t latency = sc_ble_conn_latency();
+    uint32_t file = s_xfer_busy && s_xfer_realtime ? s_xfer_file : 0;
+    bool stalled = mic_link_stalled(&s_link_retry, t, file, s_xfer_sent, s_xfer_retries);
+    if (mic_link_request_due(&s_link_retry, t, interval, latency)) {
+        sc_ble_request_interval(MIC_IDLE_LATENCY);
+    } else if (stalled && interval && interval <= MIC_LINK_TARGET && latency <= MIC_IDLE_LATENCY) {
+        // Change the negotiated latency to request a fresh schedule, then keep it.
+        uint16_t target = latency ? 0 : MIC_IDLE_LATENCY;
+        ESP_LOGW(TAG, "BLE stalled: sent=%lu retries=%lu RSSI=%d latency=%u->%u",
+                 (unsigned long)s_xfer_sent, (unsigned long)s_xfer_retries, s_rssi, latency, target);
+        sc_ble_request_interval(target);
     }
 }
 
@@ -423,7 +432,7 @@ static bool record_start(void)
 {
     if (s_rec_status == SC_REC_RECORDING) return true;
     mic_link_recording(&s_link_retry);
-    update_link(now_ms(), false);
+    if (s_connected) update_link(now_ms());
     if (s_rec_status == SC_REC_STOPPED) {
         uint8_t key[32], nonce[16];
         sc_crypto_random(key, sizeof(key));
@@ -783,7 +792,7 @@ static void tick(void)
             send_frame(1, SC_T_DEVICE, SC_ID_BATTERY, p, sizeof(p));
         }
     }
-    if (s_subscribed && t - last_rssi >= (s_link_retry.idle ? 15000 : 2000)) {
+    if (s_subscribed && t - last_rssi >= (s_xfer_busy ? 2000 : 15000)) {
         last_rssi = t;
         int8_t r = sc_ble_rssi();
         lock();
@@ -823,8 +832,7 @@ static void tick(void)
     }
 
     if (s_connected) {
-        if (s_rec_status != SC_REC_STOPPED || s_xfer_busy) s_fast_until = t + MIC_IDLE_AFTER_MS;
-        update_link(t, t >= s_fast_until);
+        update_link(t);
     } else {
         lock();
         int64_t since = s_link_change_ms > s_last_active_ms ? s_link_change_ms : s_last_active_ms;
@@ -874,7 +882,6 @@ static void handle_event(const ev_t *ev)
     case EV_BLE_CONNECT:
         sc_rx_init(&s_rx, true);
         s_link_retry = mic_link_connected(t);
-        s_fast_until = t + MIC_IDLE_AFTER_MS;
         lock();
         s_connected = true;
         s_link = MIC_LINK_CONNECTING;

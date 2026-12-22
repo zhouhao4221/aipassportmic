@@ -398,13 +398,13 @@ void sc_ble_set_adv_state(const sc_ble_adv_state_t *adv)
 
 uint16_t sc_ble_conn_latency(void) { return s_conn_itvl ? s_conn_latency : 0; }
 
-void sc_ble_request_interval(bool idle)
+void sc_ble_request_interval(uint16_t latency)
 {
     uint16_t c = s_conn;
     if (!s_initialized || c == BLE_HS_CONN_HANDLE_NONE) return;
     struct ble_gap_upd_params up = {
         .itvl_min = MIC_LINK_TARGET, .itvl_max = MIC_LINK_TARGET,
-        .latency = idle ? MIC_IDLE_LATENCY : 0, .supervision_timeout = 400,
+        .latency = latency, .supervision_timeout = 400,
     };
     int rc = ble_gap_update_params(c, &up);
     if (rc != 0 && rc != BLE_HS_EALREADY) ESP_LOGW(TAG, "请求连接参数失败: %d", rc);
