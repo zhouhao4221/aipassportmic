@@ -55,7 +55,7 @@ void mic_policy_eval(const mic_settings_t *set, const mic_power_in_t *in, mic_po
     // ---- 屏幕 ----
     int64_t on_ms = (int64_t)set->screen_on_s * 1000;
     int64_t since_wake = in->now_ms - in->last_wake_ms;
-    if (in->hold_awake || since_wake < on_ms) {
+    if (in->recording || in->hold_awake || since_wake < on_ms) {
         out->screen = MIC_SCREEN_ON;
     } else if (since_wake < on_ms + (int64_t)MIC_DIM_S * 1000) {
         out->screen = MIC_SCREEN_DIM;

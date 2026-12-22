@@ -79,7 +79,7 @@ Other pages return to the mic page after 20 s without input.
 
 | State | Behaviour |
 | --- | --- |
-| Screen on | On for 15 s (default) after input or a state change, then dimmed for 10 s |
+| Screen on | Stays bright while the mic is open. Closing the mic restarts the screen timer (15 s by default), followed by 10 s dimmed before the screen turns off. |
 | Screen off | Backlight off; panel Sleep In; LVGL paused; keys polled every 100 ms instead of 5 ms; with the mic closed no PM lock is held, so the CPU scales down and light-sleeps automatically; BLE modem sleep, 15 ms connection interval requested when idle, advertising slowed to 500–700 ms after 60 s disconnected |
 | Mic live | ES8311 and the Opus encoder run only now, with the CPU locked to maximum frequency; 15 ms connection interval requested; audio stays in a few seconds of RAM and is never written to flash |
 | Deep sleep | After 5 min disconnected, 30 min connected but idle (15/30/60 min or never), or at ≤2 % battery; any key wakes it, and that key press does not open the mic |

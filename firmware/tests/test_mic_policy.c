@@ -58,6 +58,24 @@ static void test_screen(void)
     in = base(S(500));
     in.hold_awake = true;                                // 等待配对确认:常亮
     assert(eval(in).screen == MIC_SCREEN_ON);
+    for (int timeout = 15; timeout <= 60; timeout *= 2) {
+        set.screen_on_s = timeout;
+        in = base(S(timeout));
+        in.recording = true;
+        assert(eval(in).screen == MIC_SCREEN_ON);
+        in.now_ms = MIN(60);
+        assert(eval(in).screen == MIC_SCREEN_ON);
+        in.usb_powered = true;
+        assert(eval(in).screen == MIC_SCREEN_ON);
+        in.recording = false;
+        in.last_wake_ms = in.now_ms;
+        in.now_ms += S(timeout) - 1;
+        assert(eval(in).screen == MIC_SCREEN_ON);
+        in.now_ms++;
+        assert(eval(in).screen == MIC_SCREEN_DIM);
+        in.now_ms += S(MIC_DIM_S);
+        assert(eval(in).screen == MIC_SCREEN_OFF);
+    }
     set.screen_on_s = 60;
     assert(eval(base(S(59))).screen == MIC_SCREEN_ON);
 }

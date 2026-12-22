@@ -1,7 +1,7 @@
 // main/mic_policy.h —— 亮屏 / 息屏 / 深睡的省电策略(纯逻辑,host 可测)。
 //
 // 三级省电:
-//   1. 亮屏:有操作或状态变化后亮 screen_on_s 秒,再暗屏 MIC_DIM_S 秒,然后息屏
+//   1. 亮屏:开麦期间常亮，关麦或操作后亮 screen_on_s 秒,再暗屏 MIC_DIM_S 秒,然后息屏
 //      (关背光、面板 Sleep In、暂停 LVGL、按键改慢速巡检,CPU 可自动浅睡眠)。
 //   2. 息屏待机:BLE 保持连接/广播,连接参数放宽;Mac 随时可以拉起收音。
 //   3. 深睡:未连接超过 disc_sleep_min 分钟,或已连接但空闲超过 idle_sleep_min 分钟,

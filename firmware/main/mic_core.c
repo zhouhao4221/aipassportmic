@@ -486,10 +486,11 @@ static void record_stop(void)
     uint32_t secs = f ? f->frames / MIC_FRAMES_PER_SEC : 0;
     s_total_live_s += secs;
     s_rec_status = SC_REC_STOPPED;
+    // Publish the new timeout with the stopped state in the same snapshot.
+    s_last_wake_ms = s_last_active_ms = now_ms();
     unlock();
     // 实时推流任务读完剩余帧后发 1A0A。
     xTaskNotifyGive(s_xfer_task);
-    wake_screen();
     ESP_LOGI(TAG, "关麦:文件 %lu,时长 %lu s", (unsigned long)s_rec_file, (unsigned long)secs);
 }
 
