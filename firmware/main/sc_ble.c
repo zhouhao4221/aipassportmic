@@ -471,12 +471,12 @@ esp_err_t sc_ble_send(const uint8_t *frame, size_t len, uint32_t timeout_ms)
             vTaskDelay(pdMS_TO_TICKS(4));
             continue;
         }
-        err = rc == BLE_HS_ENOMEM && off == 0 ? ESP_ERR_TIMEOUT : ESP_FAIL;
+        err = (rc == BLE_HS_ENOMEM || rc == BLE_HS_EBUSY) && off == 0 ? ESP_ERR_TIMEOUT : ESP_FAIL;
         break;
     }
     xSemaphoreGive(s_tx_mutex);
     uint32_t waited_ms = (uint32_t)pdTICKS_TO_MS(xTaskGetTickCount() - started);
-    if (err != ESP_OK || waited_ms > 500) {
+    if ((err != ESP_OK && !(timeout_ms == 0 && err == ESP_ERR_TIMEOUT)) || waited_ms > 500) {
         ESP_LOGW(TAG, "通知发送 %u B 用时 %lu ms: %s(最后 rc=%d)", (unsigned)len, (unsigned long)waited_ms,
                  esp_err_to_name(err), last_rc);
     }

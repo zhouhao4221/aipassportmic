@@ -44,6 +44,12 @@ The firmware checks two consecutive charge readings against cell voltage. Missin
 
 After 15 seconds of inactivity the device requests a 15 ms interval with peripheral latency 4, allowing it to skip up to four idle events. Starting capture immediately requests zero latency. The host can reject either request. Saved sleep timers remain unchanged. Measure screen-off current, wake-up charge and first-frame delay separately.
 
+### Live audio diagnostics
+
+With ATT MTU 179 or higher, each 20 ms audio frame fits in a single 176-byte notification. A busy sender releases the transmit lock before retrying so stop and status replies can proceed. If unsent audio falls more than 1.5 seconds behind, the sender keeps the latest 200 ms. This can leave a gap in speech during sustained congestion.
+
+At 115200 baud, compare the five-second `live sent=` reports against the Mac log. The counters track frames accepted by the BLE stack, retries and skipped frames in the current stream. A healthy stream averages 250 frames per five seconds. Check the Mac frame count separately to confirm delivery.
+
 ### Sleep diagnostics
 
 Read the USB serial console at 115200 baud and filter for `sleep_diag`. The device prints the last eight attempts at boot, on USB attachment and once per minute while attached. Unplug USB for automatic standby tests. Use **Sleep now** for a manual test with USB attached. After waking, reconnect and compare the sequence numbers. Records live in the `mic_sleep` NVS namespace. Polling does not write to flash.

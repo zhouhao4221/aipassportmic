@@ -71,3 +71,8 @@ int mic_store_read(const mic_store_t *s, uint32_t file_id, uint32_t *seq,
 
 // 该文件是否还可能有可读的新帧(live,或环里还有 seq 之后的帧)。
 bool mic_store_more(const mic_store_t *s, uint32_t file_id, uint32_t seq);
+
+
+// Recheck lag on every retry. Only the caller advances seq after a successful send.
+int mic_store_read_live(const mic_store_t *s, uint32_t file_id, uint32_t *seq,
+                        uint8_t (*buf)[SC_UNIT_DATA], uint8_t *len);

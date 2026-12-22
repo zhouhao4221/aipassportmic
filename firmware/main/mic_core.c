@@ -327,20 +327,41 @@ static void xfer_run(const job_t *job)
     ESP_LOGI(TAG, "BLE %s推流 %lu 从帧 %lu(%s)", job->realtime ? "实时" : "离线",
              (unsigned long)job->file_id, (unsigned long)seq, file.encrypt ? "加密" : "明文");
     bool done = false;
+    uint32_t retries = 0, skipped = 0;
+    int64_t report_at = now_ms() + 5000;
     while (job_current(job->gen) && sc_ble_subscribed()) {
+        // A 176-byte live slice fits one notification on the Mac (ATT MTU 247).
+        // Never hold the control channel across a burst of stale audio.
+        bool single = job->realtime && sc_ble_mtu() >= sc_xfer_slice_frame_size(1) + 3;
         lock();
-        int got = mic_store_read(&s_store, job->file_id, &seq, s_xfer_bufs, s_xfer_lens, XFER_BLE_UNITS);
+        uint32_t before = seq;
+        int got = job->realtime
+            ? mic_store_read_live(&s_store, job->file_id, &seq, s_xfer_bufs, s_xfer_lens)
+            : mic_store_read(&s_store, job->file_id, &seq, s_xfer_bufs, s_xfer_lens, XFER_BLE_UNITS);
+        if (seq > before) skipped += seq - before;
         bool more = got > 0 || mic_store_more(&s_store, job->file_id, seq);
         unlock();
+        if (job->realtime && now_ms() >= report_at) {
+            ESP_LOGI(TAG, "live sent=%lu retries=%lu skipped=%lu mtu=%u interval=%u latency=%u",
+                     (unsigned long)s_xfer_sent, (unsigned long)retries, (unsigned long)skipped,
+                     sc_ble_mtu(), sc_ble_conn_interval(), sc_ble_conn_latency());
+            report_at = now_ms() + 5000;
+        }
         if (got > 0) {
             n = sc_xfer_slice_frame(s_xfer_frame, sizeof(s_xfer_frame), &file, seq,
                                     (const uint8_t (*)[SC_UNIT_DATA])s_xfer_bufs, s_xfer_lens, (size_t)got);
-            esp_err_t err = sc_ble_send(s_xfer_frame, n, 3000);
-            // 链路暂时拥塞(一包都没发出):保持作业,重读同一位置(可能已被新帧挤掉,会自动前移)。
-            if (err == ESP_ERR_TIMEOUT) continue;
+            esp_err_t err = sc_ble_send(s_xfer_frame, n, single ? 0 : 3000);
+            if (err == ESP_ERR_TIMEOUT) {
+                // Retry outside the TX mutex so a stop or status reply can go first.
+                retries++;
+                if (single) vTaskDelay(pdMS_TO_TICKS(5));
+                continue;
+            }
             if (err != ESP_OK) break;
             seq += (uint32_t)got;
             s_xfer_sent += (uint32_t)got;
+            // Bound catch-up bursts to one packet per 12 ms (normal cadence 20 ms).
+            if (single) vTaskDelay(pdMS_TO_TICKS(12));
             continue;
         }
         // 已追上。文件已结束且读完,或离线请求的音频已不在内存:完成。

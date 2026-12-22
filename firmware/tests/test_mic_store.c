@@ -117,12 +117,33 @@ static void test_rt_start(void)
     assert(mic_store_rt_start(&s, 1234, 77) == 77);
 }
 
+static void test_live_congestion(void)
+{
+    uint8_t buf[1][SC_UNIT_DATA], len;
+    uint32_t seq = 0;
+    mic_store_init(&s);
+    assert(mic_store_begin(&s, 10, 0, KEY, NONCE));
+    push_frames(6);
+    assert(mic_store_read_live(&s, 10, &seq, buf, &len) == 1 && seq == 0);
+    // Busy notification: one retry must not consume an extra frame.
+    assert(mic_store_read_live(&s, 10, &seq, buf, &len) == 1 && seq == 0);
+    seq++;
+    push_frames(100);
+    assert(mic_store_read_live(&s, 10, &seq, buf, &len) == 1);
+    assert(seq == 106 - MIC_RT_BACKLOG_FRAMES);
+    assert(mic_store_end(&s, 20));
+    for (; seq < 106; seq++) assert(mic_store_read_live(&s, 10, &seq, buf, &len) == 1);
+    assert(!mic_store_read_live(&s, 10, &seq, buf, &len));
+    assert(!mic_store_more(&s, 10, seq));
+}
+
 int main(void)
 {
     test_lifecycle();
     test_eviction_and_order();
     test_read_and_more();
     test_rt_start();
+    test_live_congestion();
     puts("mic_store tests: PASS");
     return 0;
 }

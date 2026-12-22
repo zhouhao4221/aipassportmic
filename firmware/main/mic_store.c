@@ -147,3 +147,12 @@ bool mic_store_more(const mic_store_t *s, uint32_t file_id, uint32_t seq)
     if (file_id != s->ring_file) return false;
     return seq < s->ring.next_seq;
 }
+
+
+// Recheck lag on every retry. Only the caller advances seq after a successful send.
+int mic_store_read_live(const mic_store_t *s, uint32_t file_id, uint32_t *seq,
+                        uint8_t (*buf)[SC_UNIT_DATA], uint8_t *len)
+{
+    *seq = mic_store_rt_start(s, file_id, *seq);
+    return mic_store_read(s, file_id, seq, buf, len, 1);
+}
