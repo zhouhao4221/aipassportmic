@@ -10,14 +10,14 @@ The AI Passport firmware, device integration and bundled virtual microphone driv
 
 ## Downloads
 
-[Latest release](https://github.com/zhouhao4221/aipassportmic/releases/latest) · [v1.2.3 release notes](https://github.com/zhouhao4221/aipassportmic/releases/tag/v1.2.3) · [SHA256SUMS](https://github.com/zhouhao4221/aipassportmic/releases/download/v1.2.3/SHA256SUMS)
+[Latest release](https://github.com/zhouhao4221/aipassportmic/releases/latest) · [v1.2.11 release notes](https://github.com/zhouhao4221/aipassportmic/releases/tag/v1.2.11) · [SHA256SUMS](https://github.com/zhouhao4221/aipassportmic/releases/download/v1.2.11/SHA256SUMS)
 
 Update both components and wait for the client to report readiness before pressing OK.
 
-| v1.2.3 download | Installation |
+| v1.2.11 download | Installation |
 | --- | --- |
-| [Mac client](https://github.com/zhouhao4221/aipassportmic/releases/download/v1.2.3/AI-Passport-Mic-macOS-arm64.zip) | Apple silicon, macOS 14 or later. Unzip and move `AI Passport Mic.app` to Applications. The archive includes the driver source. |
-| [ESP32-C3 firmware](https://github.com/zhouhao4221/aipassportmic/releases/download/v1.2.3/AI-Passport-Mic-ESP32-C3.zip) | FoloToy AI Passport with 8 MB flash. Extract `AI-Passport-Mic.bin` and follow the partition checks below. Never flash a D3200 recorder. |
+| [Mac client](https://github.com/zhouhao4221/aipassportmic/releases/download/v1.2.11/AI-Passport-Mic-macOS-arm64.zip) | Apple silicon, macOS 14 or later. Unzip and move `AI Passport Mic.app` to Applications. The archive includes the driver source. |
+| [ESP32-C3 firmware](https://github.com/zhouhao4221/aipassportmic/releases/download/v1.2.11/AI-Passport-Mic-ESP32-C3.zip) | FoloToy AI Passport with 8 MB flash. Extract `AI-Passport-Mic.bin` and follow the partition checks below. Never flash a D3200 recorder. |
 
 Run `shasum -a 256 -c SHA256SUMS` in the directory containing both archives and the checksum file. The Mac app is ad-hoc signed and has no Apple notarization. Verify the source before installation. If Doubao shortcuts stop working after an update, remove the old Accessibility entry and add the new app.
 
@@ -44,22 +44,30 @@ This firmware advertises over Bluetooth as `soundcore Work`. The Mac audio input
 3. For Doubao, set the client button to single-tap fn and allow Accessibility. In macOS Keyboard settings set the Globe action to Do Nothing.
 4. In Doubao, set hold to left Option, toggle to fn and the microphone to AI Passport Mic. Test OK twice in a blank document. See the [setup and troubleshooting guide](docs/firmwares/ai-passport-mic/README.md).
 
-## Battery and standby changes on main
+## v1.2.11 Bluetooth recovery and an awake screen during capture
 
-These changes are not included in v1.2.3. Get both artifacts from the [same workflow run](https://github.com/zhouhao4221/aipassportmic/actions/runs/50749414634).
+**Update the device firmware** for both changes. Update the Mac client as well for Doubao shortcuts and the ▼ Return key.
 
-- The device cross-checks consecutive charge and voltage readings after startup and wake. Invalid or contradictory samples show as unavailable. The Mac shows the reported integer percentage without a simulated charging case or recorder runtime estimate. Low-charge protection is separate.
-- The device requests a 15 ms interval and permission to skip up to four idle connection events. It keeps suitable parameters across capture starts and stops. If a live stream averages fewer than 20 frames per second with at least 30 retries over a window of at least 500 ms, the firmware requests a peripheral latency change between 0 and 4 to prompt rescheduling. It makes at most three recovery requests per stream. The host may reject them. Battery impact remains unmeasured.
-- Unplug USB and press ▲ or ▼ to check charge and voltage on the status screen. The USB icon indicates a host connection. Existing sleep timers remain unchanged.
+- **Screen.** The screen stays bright while the mic is open. Closing the mic restarts the selected 15, 30 or 60 second timer, followed by 10 seconds of dimming before the display turns off. Low-battery protection still applies. The battery cost of extended capture has not been measured.
+- **Bluetooth.** Queued audio could delay the stop notification. The firmware now releases the transmit lock before retrying congested live notifications and keeps working connection parameters. Sustained low throughput with repeated retries triggers up to three renegotiation requests per stream. The host may decline them. If the backlog exceeds 1.5 seconds, the sender jumps to the most recent 200 ms, so some words may be lost. See [live audio diagnostics](firmware/README.md#live-audio-diagnostics).
+- **Doubao.** On macOS 14.2 or later with Doubao selected, the built-in virtual mic and the fn binding, OK reuses active dictation. On stop or disconnect, the client sends fn only if Doubao is still using that mic. Other bindings skip the shortcut on disconnect, so you may need to stop dictation manually.
+- **Battery and buttons.** The device shows `--` for conflicting charge and voltage readings. The Mac displays the reported percentage. Hold ▼ on the mic page for device status. Tap ▼ after capture stops to send Return.
 
-In one screen-off standby test, the Mac wrote the first frame to the virtual microphone 154 ms after receiving the start event and received 129 frames in 2.6 seconds. Bluetooth returned to standby settings after capture stopped. This timing excludes button event delivery and speech recognition.
+### Device tests
+
+| Test on one AI Passport | First frame | Result |
+| --- | ---: | --- |
+| OK with the screen off, 55.7 seconds of capture | 120 ms | All 2,786 frames arrived. No screen-off event during capture. The display turned off about 40 seconds after stop. |
+| Six more sessions of 2.1–9.2 seconds each | 88–90 ms | All six ended normally with no stalls or reconnects in the Mac log. |
+
+Timing starts at the Mac start event and ends at the first frame in the virtual mic. An earlier congestion test skipped 396 frames (about 7.9 seconds) before recovery. Results can vary with radio conditions. Tests used local builds. The release packages use the same source from [Actions build 8bdc280](https://github.com/zhouhao4221/aipassportmic/actions/runs/51025780545).
 
 ## v1.2.3 reconnect changes and device tests
 
 Earlier tests showed a roughly three-second delay during both handshake and first-frame delivery, even at a 15 ms connection interval.
 
 - The firmware waits for initial link negotiation, then requests 15 ms and checks the actual interval. It backs off between attempts, with up to six requests per round.
-- For idle devices reporting firmware `01.00`, a handshake taking at least two seconds triggers up to two retries before the client reports readiness. This may increase setup time. On macOS 14.2 or later with Doubao selected, the built-in virtual mic and the fn binding, OK reuses active Doubao input. On stop or disconnect, the client sends fn only if Doubao is still using that mic. Other bindings skip the shortcut on disconnect, so you may need to stop dictation manually.
+- For idle devices reporting firmware `01.00`, a handshake taking at least two seconds triggers up to two retries before the client reports readiness. This may increase setup time.
 
 We simulated a 3,106 ms handshake delay on one AI Passport and observed automatic reconnection. About seven minutes after readiness, we used OK for two Doubao dictation sessions.
 

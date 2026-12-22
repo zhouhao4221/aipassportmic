@@ -10,14 +10,14 @@
 
 ## 下载与安装
 
-[最新版本](https://github.com/zhouhao4221/aipassportmic/releases/latest) · [v1.2.3 更新说明](https://github.com/zhouhao4221/aipassportmic/releases/tag/v1.2.3) · [SHA256SUMS](https://github.com/zhouhao4221/aipassportmic/releases/download/v1.2.3/SHA256SUMS)
+[最新版本](https://github.com/zhouhao4221/aipassportmic/releases/latest) · [v1.2.11 更新说明](https://github.com/zhouhao4221/aipassportmic/releases/tag/v1.2.11) · [SHA256SUMS](https://github.com/zhouhao4221/aipassportmic/releases/download/v1.2.11/SHA256SUMS)
 
 建议同时更新客户端和固件。等菜单栏显示「就绪」后再按 OK。
 
-| v1.2.3 下载 | 适用设备 | 安装方法 |
+| v1.2.11 下载 | 适用设备 | 安装方法 |
 | --- | --- | --- |
-| [Mac 客户端](https://github.com/zhouhao4221/aipassportmic/releases/download/v1.2.3/AI-Passport-Mic-macOS-arm64.zip) | Apple 芯片，macOS 14 或更高版本 | 解压后将 `AI Passport Mic.app` 拖入「应用程序」。包内附带虚拟麦克风驱动源码 |
-| [ESP32-C3 固件](https://github.com/zhouhao4221/aipassportmic/releases/download/v1.2.3/AI-Passport-Mic-ESP32-C3.zip) | FoloToy AI Passport，8 MB Flash | 解压后按下文核对分区，仅将 `AI-Passport-Mic.bin` 写入应用分区 |
+| [Mac 客户端](https://github.com/zhouhao4221/aipassportmic/releases/download/v1.2.11/AI-Passport-Mic-macOS-arm64.zip) | Apple 芯片，macOS 14 或更高版本 | 解压后将 `AI Passport Mic.app` 拖入「应用程序」。包内附带虚拟麦克风驱动源码 |
+| [ESP32-C3 固件](https://github.com/zhouhao4221/aipassportmic/releases/download/v1.2.11/AI-Passport-Mic-ESP32-C3.zip) | FoloToy AI Passport，8 MB Flash | 解压后按下文核对分区，仅将 `AI-Passport-Mic.bin` 写入应用分区 |
 
 将两个压缩包和校验文件放在同一目录，运行 `shasum -a 256 -c SHA256SUMS`。Mac 客户端采用临时签名，未经 Apple 公证。请确认来源可信后安装。更新后若无法触发豆包，请在系统设置里移除旧的辅助功能授权，再添加新版应用。
 
@@ -58,22 +58,30 @@ python3 -m esptool --chip esp32c3 --port PORT verify_flash 0x10000 AI-Passport-M
 
 选中豆包输入法，点击空白文稿。按 OK，说一句话，确认文字出现后再按 OK。检查语音浮窗是否关闭，等十秒再试一次。遇到关麦时才出现浮窗、没有文字或授权失效，请看[豆包设置与排查](docs/firmwares/ai-passport-mic/README.zh_CN.md)。
 
-## 开发版的电量与待机优化
+## v1.2.11 蓝牙断流恢复与开麦常亮
 
-以下改动在 `main`，尚未包含在 v1.2.3。请从[同一次成功的构建](https://github.com/zhouhao4221/aipassportmic/actions/runs/50749414634)下载客户端和固件。
+**请更新设备固件。** 只更新 Mac 客户端不会改变蓝牙发送策略或屏幕行为。使用豆包快捷键或 ▼ 回车功能时，请同时更新客户端。
 
-- **电量显示**　启动和唤醒后检查连续两次电量和电压。无效或明显矛盾的读数暂时显示为未知。Mac 显示设备报告的整数百分比，不再显示虚拟充电盒或套用录音豆的续航估算。低电量保护单独判断。
-- **待机与开麦**　设备请求 15 毫秒连接间隔，允许在没有数据时最多跳过 4 次连接事件。开关麦时保留已经满足要求的参数。若实时推流在至少 500 毫秒内平均每秒发送不足 20 帧且重试至少 30 次，固件会尝试在 0 和 4 之间切换外设延迟，促使主机重新安排连接事件。每次推流最多尝试 3 次，主机可以拒绝请求。实际耗电仍需在电池供电下测量。
-- **检查电量**　拔掉 USB 后，按 ▲ 或 ▼ 切至设备状态页，核对百分比和电压。USB 图标表示设备检测到电脑连接。深睡超时沿用原有设置。
+- **开麦常亮。** 按 OK 开麦后，屏幕保持正常亮度。关麦后重新计时，按设置亮屏 15、30 或 60 秒，再调暗 10 秒后息屏。低电保护仍然有效。长时间开麦的耗电变化尚未测量。
+- **减少蓝牙断流和关麦延迟。** 以前音频积压时，关麦通知也可能被堵住。现在固件在发送拥塞时释放发送锁，保留工作正常的连接参数。若持续低速且反复重试，每次推流最多请求重新协商 3 次。主机可能拒绝请求。积压超过 1.5 秒时，设备会跳到最近 200 毫秒的音频，期间可能丢字。详见[实时音频诊断](firmware/README.zh_CN.md#实时音频诊断)。
+- **减少豆包误唤起。** 在 macOS 14.2 及以上，选中豆包输入法、内置虚拟麦克风和 fn 绑定时，按 OK 开麦会沿用已开启的豆包收音。关麦或断线时，只有确认豆包仍在使用该麦克风才发送 fn。其他绑定断线时不补发快捷键，可能需要手动结束语音输入。
+- **电量和按键。** 设备会核对电量与电压，读数矛盾时显示 `--`。Mac 显示设备上报的电量百分比。在麦克风首页长按 ▼ 查看状态，关麦后单击 ▼ 可发送回车。
 
-一次息屏待机实测中，Mac 收到开麦事件后 154 毫秒向虚拟麦克风写入首帧，2.6 秒共收到 129 帧。关麦后蓝牙恢复待机参数。此时间不含按键事件传输和语音识别。
+### 真机测试
+
+| 同一台 AI Passport 的测试 | 首帧延迟 | 结果 |
+| --- | ---: | --- |
+| 息屏后按 OK，持续开麦 55.7 秒 | 120 毫秒 | Mac 收齐 2,786 帧，期间无息屏记录，关麦约 40 秒后息屏 |
+| 随后 6 次开关麦，每次 2.1–9.2 秒 | 88–90 毫秒 | Mac 日志均有正常结束事件，未见断流或重连 |
+
+首帧延迟从 Mac 收到开麦事件算到首帧进入虚拟麦克风。此前一次拥塞测试中，连接恢复前跳过了 396 帧，约 7.9 秒音频。以上测试不能保证所有无线环境都不丢帧。实测使用本地构建，发布包来自相同源码的 [Actions 构建 8bdc280](https://github.com/zhouhao4221/aipassportmic/actions/runs/51025780545)。
 
 ## v1.2.3 重连优化与实测
 
 此前，蓝牙握手和首次开麦都曾出现约 3 秒的延迟。即使连接间隔已降至 15 毫秒，音频仍可能积压。
 
 - **固件**等初始连接参数交换完成后再请求 15 毫秒间隔，根据实际协商结果逐步延长重试间隔，每轮最多请求 6 次。
-- **Mac 客户端**在设备报告版本为 `01.00`、未录音且握手耗时达到 2 秒时，先自动重连，最多两次。就绪前可能多等几秒。在 macOS 14.2 及以上，选中豆包输入法、内置虚拟麦克风和 fn 绑定时，按 OK 开麦会沿用已开启的豆包收音。关麦或断线时，只有确认豆包仍在使用该麦克风才发送 fn。其他绑定断线时不补发快捷键，可能需要手动结束语音输入。
+- **Mac 客户端**在设备报告版本为 `01.00`、未录音且握手耗时达到 2 秒时，先自动重连，最多两次。就绪前可能多等几秒。
 
 在一台 AI Passport 上模拟 3106 毫秒的握手延迟，客户端自动重连成功。就绪约 7 分钟后，用设备 OK 键连续测试两次豆包语音输入。
 
