@@ -180,15 +180,33 @@ final class BeanController {
         audio.stop()
     }
 
-    private func closeInterruptedDictation() {
+    private var tracksDoubao = false
+
+    private func beginDictation(_ mode: ShortcutMode, physicalFn: Bool = false) {
+        dictationShortcut = mode
+        tracksDoubao = mode == .fn && audio.usingBuiltInDriver && DoubaoInput.selected
+        guard !physicalFn else { return }
+        if tracksDoubao && !DoubaoInput.state().shouldSend(starting: true) {
+            Log.write("豆包正在收音，沿用当前语音输入")
+            return
+        }
+        hotkey.trigger(mode)
+    }
+
+    private func endDictation(interrupted: Bool) {
         guard dictationShortcut != .none else { return }
         let pending = dictationShortcut
         dictationShortcut = .none
+        let state: DictationToggle = tracksDoubao ? DoubaoInput.state() : .unmanaged
+        guard state.shouldSend(starting: false, interrupted: interrupted) else {
+            Log.write("跳过结束快捷键，输入状态=\(state)，连接中断=\(interrupted)")
+            return
+        }
         hotkey.trigger(pending)
     }
 
     func reconnectNow() {
-        closeInterruptedDictation()
+        endDictation(interrupted: true)
         Log.write("用户触发手动重连")
         stopWatchdog()
         batteryPollTask?.cancel()
@@ -510,7 +528,7 @@ final class BeanController {
     }
 
     private func handleDisconnect() {
-        closeInterruptedDictation()
+        endDictation(interrupted: true)
         Log.write("录音豆连接断开，2 秒后自动重连")
         stopWatchdog()
         batteryPollTask?.cancel()
@@ -551,8 +569,7 @@ final class BeanController {
                 // 用户直接按了录音豆上的物理按键：开实时流 + 触发 Mac 快捷键（fn）
                 openLiveAudio(fileId: fileId, byKeyboard: false)
                 if case .streaming = streamPhase, HotkeyManager.isAccessibilityTrusted {
-                    dictationShortcut = shortcutMode
-                    hotkey.trigger(dictationShortcut)
+                    beginDictation(shortcutMode)
                 }
             case .startingByKeyboard:
                 // 键盘 fn 主动拉起的录音：只开实时流，不再发合成 fn
@@ -582,7 +599,7 @@ final class BeanController {
         switch streamPhase {
         case .idle:
             Log.write("检测到实体键盘 fn 单击 → 拉起录音豆实时收音")
-            dictationShortcut = .fn
+            beginDictation(.fn, physicalFn: true)
             streamPhase = .startingByKeyboard
             sessionStartedAt = Date()
             notifiedFileIds = []
@@ -843,7 +860,7 @@ final class BeanController {
 
             // 如果是由录音豆物理按键停的，发一次快捷键通知 Chatterfly 结束识别
             if triggeredByBeanButton {
-                self.closeInterruptedDictation()
+                self.endDictation(interrupted: false)
             } else {
                 // 如果是由键盘 fn 停的，发命令让录音豆暂停并收尾文件
                 _ = try? await s.pauseRecording()

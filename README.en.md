@@ -59,7 +59,7 @@ In one screen-off standby test, the Mac wrote the first frame to the virtual mic
 Earlier tests showed a roughly three-second delay during both handshake and first-frame delivery, even at a 15 ms connection interval.
 
 - The firmware waits for initial link negotiation, then requests 15 ms and checks the actual interval. It backs off between attempts, with up to six requests per round.
-- For idle devices reporting firmware `01.00`, a handshake taking at least two seconds triggers up to two retries before the client reports readiness. This may increase setup time. On disconnect, the client sends the outstanding end shortcut to stop dictation.
+- For idle devices reporting firmware `01.00`, a handshake taking at least two seconds triggers up to two retries before the client reports readiness. This may increase setup time. On macOS 14.2 or later with Doubao selected, the built-in virtual mic and the fn binding, OK reuses active Doubao input. On stop or disconnect, the client sends fn only if Doubao is still using that mic. Other bindings skip the shortcut on disconnect, so you may need to stop dictation manually.
 
 We simulated a 3,106 ms handshake delay on one AI Passport and observed automatic reconnection. About seven minutes after readiness, we used OK for two Doubao dictation sessions.
 
