@@ -2,6 +2,7 @@ idf_component_register(
     SRCS "main.c"
          "mic_core.c"
          "mic_policy.c"
+         "mic_sleep_log.c"
          "mic_store.c"
          "mic_ui.c"
          "sc_audio.c"

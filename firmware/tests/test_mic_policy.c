@@ -1,6 +1,7 @@
 // tests/test_mic_policy.c —— 亮屏 / 息屏 / 深睡策略的 host 测试。
 #include "mic_policy.h"
 #include "mic_battery.h"
+#include "mic_sleep_log.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -121,11 +122,34 @@ static void test_battery(void)
     assert(eval(in).sleep == MIC_SLEEP_NONE);
 }
 
+static void test_sleep_history(void)
+{
+    mic_diag_t r = {0};
+    assert(!mic_diag_finish(&r, 1, 0, false, 0));
+    r = (mic_diag_t){ .seq = 8, .stage = DIAG_ARMED, .start_ms = 1234, .confirmed_count = 6 };
+    assert(mic_diag_finish(&r, 8, 4, true, 41234));
+    assert(r.confirmed && r.confirmed_count == 7 && r.elapsed_ms == 40000);
+    assert(!mic_diag_finish(&r, 1, 0, false, 0));
+    assert(r.reset == 8 && r.wake_mask == 4 && r.confirmed_count == 7);
+    for (int stage = DIAG_PREPARE; stage <= DIAG_ARMED; ++stage) {
+        r = (mic_diag_t){ .seq = 9, .stage = stage, .start_ms = 100 };
+        assert(mic_diag_finish(&r, 3, 0, false, 200));
+        assert(!r.confirmed && r.elapsed_ms == -1 && r.reset == 3);
+    }
+    r = (mic_diag_t){ .seq = 10, .stage = DIAG_ARMED, .start_ms = 200 };
+    assert(mic_diag_finish(&r, 8, 4, true, 100));
+    assert(r.confirmed && r.elapsed_ms == -1);
+    r = (mic_diag_t){ .seq = 11, .stage = DIAG_ARMED, .start_ms = 100 };
+    assert(mic_diag_finish(&r, 8, 4, true, 101));
+    assert(r.confirmed && r.elapsed_ms == 1);
+}
+
 int main(void)
 {
     test_settings();
     test_screen();
     test_sleep();
+    test_sleep_history();
     test_battery();
     mic_battery_t gauge = {0};
     mic_battery_sample(&gauge, 0, 5055, 500);

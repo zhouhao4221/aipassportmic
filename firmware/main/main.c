@@ -20,6 +20,7 @@
 #include "mic_app.h"
 #include "mic_core.h"
 #include "mic_policy.h"
+#include "mic_sleep_log.h"
 #include "mic_ui.h"
 
 #include "driver/usb_serial_jtag.h"
@@ -174,13 +175,14 @@ static void screen_apply(mic_screen_t target)
     s_screen = target;
 }
 
-static void log_warn(const char *step, esp_err_t err)
+static uint8_t sleep_error(unsigned bit, const char *step, esp_err_t err)
 {
     if (err != ESP_OK) ESP_LOGW(TAG, "深睡继续:%s 失败: %s", step, esp_err_to_name(err));
+    return err == ESP_OK ? 0 : (1u << bit);
 }
 
 // 返回 false 表示被用户按键取消。
-static bool enter_deep_sleep(mic_sleep_reason_t reason)
+static bool enter_deep_sleep(mic_sleep_reason_t reason, const mic_snapshot_t *snap)
 {
     static const char *WHY[] = { "", "长时间未连接", "连接空闲", "电量耗尽", "手动" };
     ESP_LOGW(TAG, "准备深睡:%s", WHY[reason]);
@@ -211,6 +213,7 @@ static bool enter_deep_sleep(mic_sleep_reason_t reason)
 
     // 2. 结束收音、通知 Mac、关闭 BLE。
     s_input_ready = false;
+    mic_diag_begin(reason, snap->battery_soc, snap->battery_mv, s_usb);
     mic_core_prepare_sleep();
 
     // 3. 三键共用的 GPIO0 是唤醒脚:按住时低电平唤醒条件立刻成立,等松手(最多 5 s)。
@@ -221,18 +224,23 @@ static bool enter_deep_sleep(mic_sleep_reason_t reason)
     }
     int level = 0;
     if (bsp_button_prepare_deep_sleep(&level) != ESP_OK) {
+        mic_diag_stage(DIAG_BUTTON_FAILED, -1, 0);
         ESP_LOGE(TAG, "按键交回失败,重启");
         esp_restart();
     }
-    log_warn("GPIO 唤醒", esp_deep_sleep_enable_gpio_wakeup(1ULL << BSP_BTN_GPIO, ESP_GPIO_WAKEUP_GPIO_LOW));
+    uint8_t errors = sleep_error(0, "GPIO 唤醒", esp_deep_sleep_enable_gpio_wakeup(1ULL << BSP_BTN_GPIO, ESP_GPIO_WAKEUP_GPIO_LOW));
 
     // 4. 外设进入最低功耗:CW2017 → ES8311 → I2S → I2C → LCD(与 BSP 低功耗约定一致)。
-    log_warn("CW2017", bsp_battery_sleep());
-    log_warn("ES8311", bsp_audio_sleep());
-    log_warn("I2S", bsp_audio_prepare_deep_sleep());
-    log_warn("I2C", bsp_i2c_prepare_deep_sleep());
-    if (!bsp_lvgl_lock(1000)) esp_restart();
-    log_warn("LCD", bsp_display_prepare_deep_sleep());
+    errors |= sleep_error(1, "CW2017", bsp_battery_sleep());
+    errors |= sleep_error(2, "ES8311", bsp_audio_sleep());
+    errors |= sleep_error(3, "I2S", bsp_audio_prepare_deep_sleep());
+    errors |= sleep_error(4, "I2C", bsp_i2c_prepare_deep_sleep());
+    if (!bsp_lvgl_lock(1000)) {
+        mic_diag_stage(DIAG_DISPLAY_LOCK_FAILED, level, errors);
+        esp_restart();
+    }
+    errors |= sleep_error(5, "LCD", bsp_display_prepare_deep_sleep());
+    mic_diag_stage(DIAG_ARMED, level, errors);
     esp_deep_sleep_start();
     esp_restart();
     return true;
@@ -248,6 +256,12 @@ static void power_task(void *arg)
         mic_snapshot_t snap;
         mic_core_snapshot(&snap);
         s_usb = usb_serial_jtag_is_connected();
+        static int64_t next_dump;
+        if (!s_usb) next_dump = 0;
+        else if (now_ms() >= next_dump) {
+            mic_diag_dump();
+            next_dump = now_ms() + 60000;
+        }
 
         mic_settings_t set;
         mic_app_settings_get(&set);
@@ -274,7 +288,7 @@ static void power_task(void *arg)
             reason = MIC_SLEEP_MANUAL;
         }
         if (reason != MIC_SLEEP_NONE) {
-            if (!enter_deep_sleep(reason)) continue;
+            if (!enter_deep_sleep(reason, &snap)) continue;
         }
         screen_apply(out.screen);
     }
@@ -354,6 +368,7 @@ void app_main(void)
     // BLE/PHY 校准与本应用设置都在 NVS;失败时不擦除用户数据。
     esp_err_t err = nvs_flash_init();
     if (err != ESP_OK) ESP_LOGE(TAG, "NVS 初始化失败: %s(未自动擦除)", esp_err_to_name(err));
+    if (err == ESP_OK) mic_diag_boot(causes);
     settings_load();
     power_management_init();
 

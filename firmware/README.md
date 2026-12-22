@@ -43,6 +43,14 @@ The firmware checks two consecutive charge readings against cell voltage. Missin
 
 After 15 seconds of inactivity the device requests a 15 ms interval with peripheral latency 4, allowing it to skip up to four idle events. Starting capture immediately requests zero latency. The host can reject either request. Saved sleep timers remain unchanged. Measure screen-off current, wake-up charge and first-frame delay separately.
 
+### Sleep diagnostics
+
+Read the USB serial console at 115200 baud and filter for `sleep_diag`. The device prints the last eight attempts at boot, on USB attachment and once per minute while attached. Unplug USB for automatic standby tests. Use **Sleep now** for a manual test with USB attached. After waking, reconnect and compare the sequence numbers. Records live in the `mic_sleep` NVS namespace. Polling does not write to flash.
+
+- `attempts` counts uncancelled requests. `confirmed` counts subsequent deep-sleep resets. `reason` values 1–4 mean disconnected, connected idle, low battery and manual.
+- `stage` values 0–3 mean preparation started, button cleanup failed, display lock failed and ready to call deep sleep. Only `deep=1` confirms wake from deep sleep. `elapsed_ms` estimates time from the final checkpoint to the next boot, including flash write and transition overhead. A negative value means unavailable.
+- `reset` is the ESP-IDF reset reason and `wake` is the wake cause bitmask. `gpio` is GPIO0 after button cleanup. Error bits 0–5 cover GPIO wake setup, gauge, codec, I2S, I2C and display. `up_s`, `soc`, `mv` and `usb` describe the device before sleep. Power loss may interrupt logging. These records cannot measure current.
+
 ## Screens
 
 The UI is dark and shows one thing per page. Every page has Bluetooth status at the top left
