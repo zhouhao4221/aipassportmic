@@ -187,24 +187,27 @@ static bool enter_deep_sleep(mic_sleep_reason_t reason, const mic_snapshot_t *sn
     static const char *WHY[] = { "", "长时间未连接", "连接空闲", "电量耗尽", "手动" };
     ESP_LOGW(TAG, "准备深睡:%s", WHY[reason]);
 
-    // 1. 提示 2 秒;期间按任意键取消(电量耗尽除外)。
+    // 1. 保留两秒取消窗口，息屏时不为休眠提示点亮面板。
+    int64_t key_before = s_last_key_ms;
+    s_notice = true;
+    const bool show_notice = mic_sleep_show_notice(s_screen, reason);
     if (s_screen == MIC_SCREEN_OFF) {
         pm_hold(true);
         (void)bsp_button_set_idle_poll(false);
-        (void)bsp_display_set_sleep(false);
+        if (show_notice) (void)bsp_display_set_sleep(false);
     }
-    mic_ui_show_sleep(reason);
-    vTaskDelay(pdMS_TO_TICKS(40));
-    bsp_display_backlight(BACKLIGHT_NOTICE);
-    s_screen = MIC_SCREEN_DIM;
-    int64_t key_before = s_last_key_ms;
-    s_notice = true;
+    if (show_notice) {
+        mic_ui_show_sleep(reason);
+        vTaskDelay(pdMS_TO_TICKS(40));
+        bsp_display_backlight(BACKLIGHT_NOTICE);
+        s_screen = MIC_SCREEN_DIM;
+    }
     for (int i = 0; i < SLEEP_NOTICE_MS / 50; i++) {
         vTaskDelay(pdMS_TO_TICKS(50));
         if (reason != MIC_SLEEP_LOW_BATTERY && s_last_key_ms != key_before) {
             ESP_LOGI(TAG, "用户按键,取消深睡");
             s_notice = false;
-            mic_ui_show_sleep(MIC_SLEEP_NONE);
+            if (show_notice) mic_ui_show_sleep(MIC_SLEEP_NONE);
             mic_core_note_user();
             return false;
         }
@@ -228,7 +231,16 @@ static bool enter_deep_sleep(mic_sleep_reason_t reason, const mic_snapshot_t *sn
         ESP_LOGE(TAG, "按键交回失败,重启");
         esp_restart();
     }
+    // 自动浅睡眠会留下 RTC 定时器。此时已禁止浅睡眠且不能再取消深睡，
+    // 清掉旧唤醒源，再只启用三键共用的 GPIO0。
+    ESP_ERROR_CHECK(esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL));
     uint8_t errors = sleep_error(0, "GPIO 唤醒", esp_deep_sleep_enable_gpio_wakeup(1ULL << BSP_BTN_GPIO, ESP_GPIO_WAKEUP_GPIO_LOW));
+
+    if (errors) {
+        // GPIO0 是唯一的唤醒源，配置失败时不能进入无法按键唤醒的深睡。
+        mic_diag_stage(DIAG_BUTTON_FAILED, level, errors);
+        esp_restart();
+    }
 
     // 4. 外设进入最低功耗:CW2017 → ES8311 → I2S → I2C → LCD(与 BSP 低功耗约定一致)。
     errors |= sleep_error(1, "CW2017", bsp_battery_sleep());

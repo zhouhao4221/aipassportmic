@@ -146,6 +146,12 @@ static void test_sleep_history(void)
 
 int main(void)
 {
+    assert(!mic_sleep_show_notice(MIC_SCREEN_OFF, MIC_SLEEP_DISCONNECTED));
+    assert(!mic_sleep_show_notice(MIC_SCREEN_OFF, MIC_SLEEP_IDLE));
+    assert(mic_sleep_show_notice(MIC_SCREEN_DIM, MIC_SLEEP_IDLE));
+    assert(mic_sleep_show_notice(MIC_SCREEN_ON, MIC_SLEEP_DISCONNECTED));
+    assert(mic_sleep_show_notice(MIC_SCREEN_OFF, MIC_SLEEP_MANUAL));
+    assert(mic_sleep_show_notice(MIC_SCREEN_OFF, MIC_SLEEP_LOW_BATTERY));
     test_settings();
     test_screen();
     test_sleep();
