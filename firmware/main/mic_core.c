@@ -5,6 +5,7 @@
 //   mic_xfer —— BLE 推流:从内存环形缓冲取帧、加密、分片通知;实时作业跟随收音。
 //   sc_audio —— 采集编码,帧回调直接追加到内存存储(持锁,极短)。
 #include "mic_core.h"
+#include "mic_policy.h"
 
 #include "bsp_battery.h"
 #include "mic_store.h"
@@ -713,6 +714,14 @@ static void ble_start(void)
 
 static void on_key(bsp_btn_t btn, bsp_btn_ev_t ev)
 {
+    if (btn == BSP_BTN_DOWN && ev == BSP_BTN_CLICK) {
+        if (mic_return_allowed(s_subscribed, s_session.active, s_bind_deadline != 0,
+                               s_rec_status == SC_REC_STOPPED)) {
+            const uint8_t key = 0x0D;
+            send_frame(1, SC_T_DEVICE, SC_ID_PASSPORT_RETURN, &key, 1);
+        }
+        return;
+    }
     if (btn != BSP_BTN_OK) return;
     if (s_bind_deadline && (ev == BSP_BTN_CLICK || ev == BSP_BTN_LONG)) {
         if (s_subscribed) bind_confirm();

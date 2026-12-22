@@ -32,7 +32,8 @@ the screen follows.
 | Key | Action |
 | --- | --- |
 | OK click | Open / close the mic (works with the screen off); confirm a pairing request |
-| ▼ / ▲ click | Mic page → device status → power settings |
+| Home, tap ▼ | Send Return to the focused Mac app after stopping capture. Requires the updated client, a shortcut binding and Accessibility permission. |
+| Home, hold ▼ / tap ▲ | Device status / power settings |
 | On the settings page ▲ / ▼ / OK | Select / change; long-press OK returns to the mic page |
 
 While the screen is off or dimmed, ▲/▼ only wake it.

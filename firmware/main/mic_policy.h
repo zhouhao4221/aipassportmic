@@ -71,3 +71,8 @@ static inline bool mic_sleep_show_notice(mic_screen_t screen, mic_sleep_reason_t
 {
     return screen != MIC_SCREEN_OFF || reason == MIC_SLEEP_MANUAL || reason == MIC_SLEEP_LOW_BATTERY;
 }
+
+static inline bool mic_return_allowed(bool subscribed, bool session_active, bool pairing, bool stopped)
+{
+    return subscribed && session_active && !pairing && stopped;
+}

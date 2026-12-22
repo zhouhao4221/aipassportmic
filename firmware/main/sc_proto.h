@@ -39,6 +39,7 @@ enum {
 };
 
 enum {
+    SC_ID_PASSPORT_RETURN = 0xF1,  // Device push only, payload 0x0D
     SC_ID_DEVICE_INFO   = 0x01,
     SC_ID_BATTERY       = 0x03,
     SC_ID_CHARGING      = 0x04,

@@ -4,6 +4,8 @@
 
 **把 FoloToy AI Passport 当作 Mac 的无线麦克风。** 在输入框里按一下设备的 OK 键开始说话，再按一下结束。也可以在会议软件里选择 `AI Passport Mic`，用设备控制开关麦。
 
+更新两端并启用按钮绑定后，按 OK 关麦，等文字出现，再在麦克风首页单击 ▼ 向当前窗口发送回车。请先确认输入框有焦点。长按 ▼ 可查看设备状态。暗屏时第一次按 ▼ 只唤醒。
+
 本项目从 [lewangdev/aipassportmic](https://github.com/lewangdev/aipassportmic/tree/main) 合入了 **AI Passport 固件、macOS 客户端的设备适配和内置虚拟麦克风驱动**。感谢 Le Wang 的工作。GitHub 上的直接 fork 来源是 Jiayuan Zhang 的 [forrestchang/beanmic](https://github.com/forrestchang/beanmic)。[合并记录](https://github.com/zhouhao4221/aipassportmic/commit/e5a275c)保留了两边的提交历史。
 
 ## 下载与安装

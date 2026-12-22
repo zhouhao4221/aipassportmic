@@ -78,6 +78,13 @@ final class HotkeyManager {
         }
     }
 
+    func pressReturn() {
+        let modifiers: CGEventFlags = [.maskCommand, .maskControl, .maskAlternate, .maskShift]
+        guard Self.isAccessibilityTrusted,
+              CGEventSource.flagsState(.combinedSessionState).intersection(modifiers).isEmpty else { return }
+        sendCombo(keyCode: CGKeyCode(kVK_Return), flags: [])
+    }
+
     private func sendCombo(keyCode: CGKeyCode, flags: CGEventFlags) {
         let src = CGEventSource(stateID: .hidSystemState)
         if let down = CGEvent(keyboardEventSource: src, virtualKey: keyCode, keyDown: true) {

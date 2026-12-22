@@ -369,7 +369,7 @@ static void refresh_topbar(const mic_snapshot_t *s, bool usb)
 
 static void refresh_mic(const mic_snapshot_t *s)
 {
-    char buf[48], dur[16];
+    char dur[16];
     bool connected = s->link == MIC_LINK_CONNECTED;
 
     // 电平:快升慢落,外圈像音量表一样跳动
@@ -419,9 +419,8 @@ static void refresh_mic(const mic_snapshot_t *s)
         set_text(s_hint, s->toast);
         set_color(s_hint, C_AMBER);
     } else {
-        snprintf(buf, sizeof(buf), "OK %s   " LV_SYMBOL_DOWN " 更多",
-                 s->state == MIC_STATE_OFF ? "开麦" : "关麦");
-        set_text(s_hint, buf);
+        set_text(s_hint, s->state != MIC_STATE_OFF ? "OK 关麦" :
+                 connected ? "OK 开麦   " LV_SYMBOL_DOWN " Enter" : "OK 开麦");
         set_color(s_hint, C_DIM);
     }
 }
@@ -580,7 +579,7 @@ static void power_item_activate(void)
 
 bool mic_ui_key(bsp_btn_t btn, bsp_btn_ev_t ev)
 {
-    if (!bsp_lvgl_lock(500)) return false;
+    if (!bsp_lvgl_lock(500)) return true;
     bool consumed = false;
     bool refresh = false;
     if (s_sleep_shown) {
@@ -592,9 +591,10 @@ bool mic_ui_key(bsp_btn_t btn, bsp_btn_ev_t ev)
         refresh = true;
         switch (s_page) {
         case PAGE_MIC:
-            if (btn == BSP_BTN_DOWN && ev == BSP_BTN_CLICK) show_page(PAGE_INFO);
+            if (btn == BSP_BTN_DOWN && ev == BSP_BTN_LONG) show_page(PAGE_INFO);
             else if (btn == BSP_BTN_UP && ev == BSP_BTN_CLICK) show_page(PAGE_POWER);
-            consumed = btn != BSP_BTN_OK;
+            // Only a home-page click may reach the Return handler.
+            consumed = btn != BSP_BTN_OK && !(btn == BSP_BTN_DOWN && ev == BSP_BTN_CLICK);
             break;
         case PAGE_INFO:
             if (btn == BSP_BTN_DOWN && ev == BSP_BTN_CLICK) show_page(PAGE_POWER);

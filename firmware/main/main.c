@@ -320,7 +320,8 @@ static void process_input(const input_event_t *in)
     if (s_screen != MIC_SCREEN_ON && s_power_task) xTaskNotifyGive(s_power_task);   // 立即亮屏
     if (s_swallow && in->btn == s_swallow_btn) return;
     if (mic_ui_key(in->btn, in->event)) return;
-    if (in->btn == BSP_BTN_OK && (in->event == BSP_BTN_CLICK || in->event == BSP_BTN_LONG)) {
+    if ((in->btn == BSP_BTN_OK && (in->event == BSP_BTN_CLICK || in->event == BSP_BTN_LONG)) ||
+        (in->btn == BSP_BTN_DOWN && in->event == BSP_BTN_CLICK)) {
         mic_core_key(in->btn, in->event);
     }
 }

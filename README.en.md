@@ -4,6 +4,8 @@
 
 **Use a FoloToy AI Passport as a wireless Mac microphone.** Press OK once to start dictating in a text field and once more to finish. For calls, select `AI Passport Mic` in your meeting app.
 
+With both components updated and a button shortcut enabled, press OK to stop dictation. Wait for the text, check focus, then tap ▼ on the mic page to send Return to the active window. Hold ▼ for device status. When dimmed or off, the first tap only wakes the screen.
+
 The AI Passport firmware, device integration and bundled virtual microphone driver come from Le Wang’s [lewangdev/aipassportmic](https://github.com/lewangdev/aipassportmic/tree/main). This repository is a direct fork of Jiayuan Zhang’s [forrestchang/beanmic](https://github.com/forrestchang/beanmic). The [merge](https://github.com/zhouhao4221/aipassportmic/commit/e5a275c) preserves both projects’ histories.
 
 ## Downloads
